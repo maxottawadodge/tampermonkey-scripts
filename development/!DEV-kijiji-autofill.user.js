@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Kijiji Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.2
+// @version      1.3
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-kijiji-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-kijiji-autofill.user.js
 // @description  Autofill Kijiji vehicle ads from copied scraper rows
@@ -432,7 +432,7 @@
         const panel = document.createElement('section');
         panel.id = panelId;
         panel.style.cssText =
-            'position:fixed;right:16px;bottom:16px;z-index:999999;' +
+            'position:fixed;right:16px;top:16px;z-index:999999;' +
             'display:flex;flex-direction:column;align-items:flex-end;gap:6px;' +
             'max-width:calc(100vw - 32px);font:13px Arial,sans-serif;';
 
