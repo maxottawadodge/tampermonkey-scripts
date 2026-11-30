@@ -1,4 +1,4 @@
-// Version: 1.8.0
+// Version: 1.9.0
 const PRICE_TRACKER_CONFIG = Object.freeze({
     historySheetName: 'Price History',
     trackerSheetIdProperty: 'PRICE_TRACKER_SHEET_ID',
@@ -152,13 +152,30 @@ function showCopyTrackerRow() {
         return /["\t\r\n]/.test(str) ? `"${str}"` : str;
     }).join('\t');
 
-    trackerContext_.showDialog('copy-tracker-row', {
-        sheetId: trackerSheet.getSheetId(),
-        rowNumber,
-        identityKey: row.identityKey,
-        identityValue: row.identityValue,
-        copiedText: text
-    }, 560, 300, 'Copy vehicle row');
+    const ui = SpreadsheetApp.getUi();
+    const html = HtmlService.createHtmlOutput(
+        `<script>
+            const text = ${JSON.stringify(text)};
+            if (navigator.clipboard?.writeText) {
+                navigator.clipboard.writeText(text).catch(err => console.error(err));
+            } else {
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+            }
+            google.script.host.close();
+        </script>`
+    ).setWidth(1).setHeight(1);
+    ui.showModelessDialog(html, '');
+
+    SpreadsheetApp.getActiveSpreadsheet().toast(
+        'Vehicle row copied to clipboard',
+        'Price Tracker',
+        3
+    );
 }
 
 function getCopyTrackerRow(reference) {
@@ -234,7 +251,7 @@ function makeCopyDescription_(description, price) {
         throw new Error('The description has an unrecognized or duplicate price line. Remove it before copying.');
     }
     if (updated !== null) return updated;
-    const priceLine = `Price: $${price} plus tax and licensing.`;
+    const priceLine = `Price: $${formatPrice_(price)} plus tax and licensing.`;
     const contact = /(^|\r?\n)(For more information or to schedule a test drive, contact us at:)/i;
     if (contact.test(description)) {
         return description.replace(contact, (match, lineBreak, heading) =>
@@ -897,12 +914,17 @@ function parsePrice_(value) {
     return Number.isFinite(price) ? price : null;
 }
 
+function formatPrice_(price) {
+    if (price === null || price === undefined) return '';
+    return String(Math.round(price)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
 function updateInventoryDescriptionPrice_(description, price) {
     const priceLine = /^Price:[ \t]*(?:\$[ \t]*[\d,]+(?:\.\d{1,2})?|Contact us for pricing)[ \t]+plus tax and licensing\.\r?$/im;
     if (!priceLine.test(description)) return null;
     return description.replace(
         priceLine,
-        `Price: $${price} plus tax and licensing.`
+        `Price: $${formatPrice_(price)} plus tax and licensing.`
     );
 }
 
