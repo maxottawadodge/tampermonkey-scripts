@@ -1,4 +1,4 @@
-<!-- Version: 1.1.0 -->
+<!-- Version: 1.2.0 -->
 <!DOCTYPE html>
 <html>
 <head>
@@ -31,6 +31,7 @@
         const copyText = document.getElementById('copy-text');
         const status = document.getElementById('status');
         const copiedText = document.getElementById('copied-text').value;
+        let closeTimer;
         const reference = {
             sheetId: document.getElementById('sheet-id').value,
             rowNumber: Number(document.getElementById('row-number').value),
@@ -39,6 +40,12 @@
         };
 
         document.getElementById('close-button').addEventListener('click', () => google.script.host.close());
+
+        function copySucceeded() {
+            status.textContent = 'Copied the row with the current sheet price. Closing in 10 seconds.';
+            window.clearTimeout(closeTimer);
+            closeTimer = window.setTimeout(() => google.script.host.close(), 10000);
+        }
 
         function copyFallback(text) {
             copyText.value = text;
@@ -51,15 +58,18 @@
             } catch (error) {
                 console.warn('Automatic clipboard copy unavailable:', error);
             }
-            status.textContent = copied
-                ? 'Copied the row with the current sheet price.'
-                : 'Automatic copy was blocked. Press Command+C or Ctrl+C to copy the selected row.';
+            if (copied) {
+                copySucceeded();
+            } else {
+                status.textContent = 'Automatic copy was blocked. Press Command+C or Ctrl+C to copy the selected row.';
+            }
         }
 
         if (copiedText) {
             copyFallback(copiedText);
         } else {
             copyButton.addEventListener('click', async () => {
+                window.clearTimeout(closeTimer);
                 copyButton.disabled = true;
                 copyText.hidden = true;
                 status.textContent = 'Reading the current row...';
@@ -72,7 +82,7 @@
                             await navigator.clipboard.write([
                                 new ClipboardItem({ 'text/plain': new Blob([row], { type: 'text/plain' }) })
                             ]);
-                            status.textContent = 'Copied the row with the current sheet price.';
+                            copySucceeded();
                         } catch (clipboardError) {
                             console.warn('Clipboard write failed:', clipboardError);
                             copyFallback(row);
