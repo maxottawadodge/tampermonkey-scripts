@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.19
+// @version      1.20
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -502,6 +502,33 @@
         return { filledCount, failed };
     }
 
+    async function updatePriceAndDescription(vehicle) {
+        const failed = [];
+        let filledCount = 0;
+
+        const priceField = findField('Price', ['price']);
+        const filled = priceField &&
+            await fillField(priceField, vehicle.price, false);
+        const priceWasFormatted = priceField &&
+            priceMatches(getValueElement(priceField)?.value || '', vehicle.price);
+        if (!filled && !priceWasFormatted) {
+            failed.push('Price');
+        } else {
+            filledCount++;
+        }
+
+        const descriptionField = findField('Description', ['description']);
+        const descriptionFilled = descriptionField &&
+            await fillField(descriptionField, vehicle.description, false);
+        if (!descriptionFilled) {
+            failed.push('Description');
+        } else {
+            filledCount++;
+        }
+
+        return { filledCount, failed };
+    }
+
     function createPanel() {
         if (document.getElementById(panelId)) return;
 
@@ -527,7 +554,17 @@
             'padding:10px 16px;border:0;border-radius:6px;' +
             'background:#1877f2;color:#fff;font:bold 14px Arial,sans-serif;' +
             'cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);';
+        
+        const updatePriceButton = document.createElement('button');
+        updatePriceButton.type = 'button';
+        updatePriceButton.textContent = 'Update price & desc';
+        updatePriceButton.style.cssText =
+            'padding:10px 16px;border:0;border-radius:6px;' +
+            'background:#34a853;color:#fff;font:bold 14px Arial,sans-serif;' +
+            'cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);';
+        
         let clipboardContents = null;
+        
         button.addEventListener('click', async () => {
             button.disabled = true;
             try {
@@ -568,7 +605,38 @@
             }
         });
 
-        panel.append(status, button);
+        updatePriceButton.addEventListener('click', async () => {
+            updatePriceButton.disabled = true;
+            try {
+                status.textContent = 'Reading clipboard...';
+                const clipboardData = await readClipboard();
+                if (!clipboardData.trim()) {
+                    status.textContent = 'Clipboard is empty. Copy a vehicle row and try again.';
+                    return;
+                }
+
+                const vehicle = getVehicleFromClipboard(clipboardData);
+                status.textContent = 'Updating price and generating new description...';
+                const { filledCount, failed } = await updatePriceAndDescription(vehicle);
+                status.textContent = failed.length
+                    ? `Updated ${filledCount} fields. Could not update: ${failed.join(', ')}.`
+                    : `Updated price and description. Review the listing before publishing.`;
+            } catch (error) {
+                console.error('Could not update price and description', error);
+                status.textContent = error instanceof DOMException &&
+                    error.name === 'NotAllowedError'
+                    ? 'Clipboard access was denied. Allow clipboard access and try again.'
+                    : error.message || 'Update failed. Check the copied row and try again.';
+            } finally {
+                updatePriceButton.disabled = false;
+            }
+        });
+
+        const buttonContainer = document.createElement('div');
+        buttonContainer.style.cssText = 'display:flex;gap:6px;justify-content:flex-end;';
+        buttonContainer.append(button, updatePriceButton);
+
+        panel.append(status, buttonContainer);
         document.body.appendChild(panel);
     }
 
