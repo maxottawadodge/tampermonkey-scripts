@@ -1,4 +1,4 @@
-// Version: 1.6.0
+// Version: 1.6.1
 const INVENTORY_SCRAPER_CONFIG = Object.freeze({
     stateProperty: 'INVENTORY_SCRAPE_STATE',
     searchUrlProperty: 'INVENTORY_SCRAPE_SEARCH_URL',
@@ -167,47 +167,67 @@ function convertFacebookLinks() {
     const spreadsheet = getTrackerSpreadsheet_();
     const sheet = getTrackerSheet_(spreadsheet);
     const columns = getTrackerColumns_(sheet);
-    
-    if (!columns.url) {
-        spreadsheet.toast('URL column not found in tracker sheet.', 'Convert Facebook Links', 5);
+    const headers = sheet.getRange(columns.headerRow, 1, 1, sheet.getLastColumn())
+        .getDisplayValues()[0].map(normalizeHeader_);
+    const mrktColumn = headers.indexOf('mrkt') + 1;
+    if (!mrktColumn) {
+        throw new Error('Add a Mrkt header to the tracker tab before converting Facebook links.');
+    }
+
+    const rowCount = sheet.getLastRow() - columns.headerRow;
+    if (rowCount <= 0) {
+        spreadsheet.toast('No vehicle rows found to check.', 'Convert Facebook Links', 5);
         return;
     }
-    
-    const range = sheet.getRange(columns.headerRow + 1, columns.url, sheet.getLastRow() - columns.headerRow);
-    const values = range.getValues();
+
+    const range = sheet.getRange(columns.headerRow + 1, mrktColumn, rowCount, 1);
+    const values = range.getDisplayValues();
+    const richText = range.getRichTextValues();
+    const formulas = range.getFormulas();
     let convertedCount = 0;
-    
+    let skippedFormulaCount = 0;
+
     for (let i = 0; i < values.length; i++) {
-        const url = String(values[i][0] || '').trim();
-        if (!url) continue;
-        
+        const formula = formulas[i][0];
+        const formulaLink = formula.match(/^(\s*=\s*HYPERLINK\s*\(\s*")([^"]+)(")/i);
+        const text = String(values[i][0] || '').trim();
+        const link = richText[i][0];
+        const url = formulaLink ? formulaLink[2] : (link?.getLinkUrl() || text);
         const converted = convertFacebookMarketplaceUrl_(url);
-        if (converted !== url) {
-            values[i][0] = converted;
-            convertedCount++;
+        if (converted === url) continue;
+
+        const cell = sheet.getRange(columns.headerRow + 1 + i, mrktColumn);
+        if (formula) {
+            if (!formulaLink) {
+                skippedFormulaCount++;
+                continue;
+            }
+            cell.setFormula(formula.replace(formulaLink[0], formulaLink[1] + converted + formulaLink[3]));
+        } else if (link?.getLinkUrl() && text !== url) {
+            cell.setRichTextValue(link.copy().setLinkUrl(converted).build());
+        } else {
+            cell.setValue(converted);
         }
+        convertedCount++;
     }
-    
-    if (convertedCount > 0) {
-        range.setValues(values);
-        spreadsheet.toast(
-            `Converted ${convertedCount} Facebook link${convertedCount === 1 ? '' : 's'} to edit format.`,
-            'Convert Facebook Links',
-            5
-        );
-    } else {
-        spreadsheet.toast('No Facebook links found to convert.', 'Convert Facebook Links', 5);
-    }
+
+    const summary = convertedCount
+        ? `Converted ${convertedCount} Facebook link${convertedCount === 1 ? '' : 's'} to edit format.`
+        : 'No Facebook links were converted.';
+    spreadsheet.toast(
+        summary + (skippedFormulaCount
+            ? ` ${skippedFormulaCount} formula cell(s) could not be converted automatically.`
+            : ''),
+        'Convert Facebook Links',
+        5
+    );
 }
 
 function convertFacebookMarketplaceUrl_(url) {
-    // Convert https://www.facebook.com/marketplace/item/[ID]/ to 
-    // https://www.facebook.com/marketplace/edit/?listing_id=[ID]
-    const itemMatch = url.match(/facebook\.com\/marketplace\/item\/(\d+)/);
-    if (itemMatch) {
-        return `https://www.facebook.com/marketplace/edit/?listing_id=${itemMatch[1]}`;
-    }
-    return url;
+    const itemMatch = url.match(/^https?:\/\/(?:www\.|m\.)?facebook\.com\/marketplace\/item\/(\d+)\/?(?:[?#].*)?$/i);
+    const editMatch = url.match(/^https?:\/\/(?:www\.|m\.)?facebook\.com\/marketplace\/edit\/?\?([^#]*)(?:#.*)?$/i);
+    const listingId = itemMatch?.[1] || editMatch?.[1].match(/(?:^|&)listing_id=(\d+)(?:&|$)/i)?.[1];
+    return listingId ? `https://www.facebook.com/marketplace/edit/?listing_id=${listingId}` : url;
 }
 
 function installDailyInventoryScrape() {
