@@ -1,4 +1,4 @@
-// Version: 1.0.0
+// Version: 1.0.1
 load('google-apps-script/library/shared-entry.gs');
 load('google-apps-script/library/price-tracker.gs');
 load('google-apps-script/library/inventory-scraper.gs');
@@ -64,11 +64,27 @@ const spreadsheet = {
     getId: () => 'original',
     getActiveSheet: () => sheet,
     getSheets: () => [sheet],
-    getActiveRangeList: () => ({ getRanges: () => selection })
+    getActiveRangeList: () => ({ getRanges: () => selection }),
+    toast: (message, title, timeout) => { toast = { message, title, timeout }; }
 };
+let dialog;
+let toast;
 globalThis.SpreadsheetApp = {
     getActiveSpreadsheet: () => spreadsheet,
-    openById: () => spreadsheet
+    openById: () => spreadsheet,
+    getUi: () => ({
+        showModelessDialog: (html, title) => {
+            if (!title) throw new Error('Invalid argument: title');
+            dialog = { html, title };
+        }
+    })
+};
+globalThis.HtmlService = {
+    createHtmlOutput: content => ({
+        content,
+        setWidth() { return this; },
+        setHeight() { return this; }
+    })
 };
 const properties = {
     PRICE_TRACKER_SPREADSHEET_ID: 'original',
@@ -86,13 +102,17 @@ const context = {
 };
 
 invoke('showCopyTrackerRow', context);
+assert(dialog.title === 'Copy vehicle row', 'Copy dialog title was missing or incorrect');
+assert(dialog.html.content.includes('Price: $40,000 plus tax and licensing.'), 'Copy dialog omitted the price disclosure');
+assert(toast.message === 'Vehicle row copied to clipboard', 'Copy action did not show its confirmation toast');
+reference = { sheetId: '7', rowNumber: 2, identityKey: 'listingId', identityValue: 'LIST-1' };
 values[headers.indexOf('Price')] = '$42,900';
 const originalDescription = values[headers.indexOf('Description')];
 const copiedText = invoke('getCopyTrackerRow', context, [reference]);
 const copied = parseTsv(copiedText);
 assert(copied.length === headers.length, 'Copied row lost columns');
 assert(copied[headers.indexOf('Price')] === '$42,900', 'Copy did not read the latest sheet price');
-assert(copied[headers.indexOf('Description')].includes('Price: $42900 plus tax and licensing.'), 'Copy omitted the disclosure');
+assert(copied[headers.indexOf('Description')].includes('Price: $42,900 plus tax and licensing.'), 'Copy omitted the disclosure');
 assert(copied[headers.indexOf('Description')].includes('Comfortable "vehicle"\n'), 'Copy did not preserve multiline quoted text');
 assert(copied[headers.indexOf('URL')] === 'https://example.test/vehicle', 'Copied row lost the vehicle hyperlink');
 assert(copied[headers.indexOf('Listed On')] === 'https://example.test/listing', 'Copied row lost the listing hyperlink');
@@ -106,12 +126,12 @@ for (const path of [
     new Function(source)();
     const vehicle = globalThis.copyRowParser(copiedText);
     assert(vehicle.price === '42900', `${path} did not read the copied price`);
-    assert(vehicle.description.includes('Price: $42900 plus tax and licensing.'), `${path} did not read the disclosure`);
+    assert(vehicle.description.includes('Price: $42,900 plus tax and licensing.'), `${path} did not read the disclosure`);
 }
 
 values[headers.indexOf('Description')] = 'Legacy\nPrice: $10000 plus tax and licensing.';
 const legacy = parseTsv(invoke('getCopyTrackerRow', context, [reference]))[headers.indexOf('Description')];
-assert(legacy.includes('Price: $42900 plus tax and licensing.') && !legacy.includes('$10000'), 'Legacy disclosure was not refreshed');
+assert(legacy.includes('Price: $42,900 plus tax and licensing.') && !legacy.includes('$10000'), 'Legacy disclosure was not refreshed');
 values[headers.indexOf('Description')] = 'Custom\nPrice: $10000';
 assertThrows(() => invoke('getCopyTrackerRow', context, [reference]), 'unrecognized');
 values[headers.indexOf('Description')] = originalDescription;

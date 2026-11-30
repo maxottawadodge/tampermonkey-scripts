@@ -1,4 +1,4 @@
-// Version: 1.9.0
+// Version: 1.9.1
 const PRICE_TRACKER_CONFIG = Object.freeze({
     historySheetName: 'Price History',
     trackerSheetIdProperty: 'PRICE_TRACKER_SHEET_ID',
@@ -169,7 +169,7 @@ function showCopyTrackerRow() {
             google.script.host.close();
         </script>`
     ).setWidth(1).setHeight(1);
-    ui.showModelessDialog(html, '');
+    ui.showModelessDialog(html, 'Copy vehicle row');
 
     SpreadsheetApp.getActiveSpreadsheet().toast(
         'Vehicle row copied to clipboard',
