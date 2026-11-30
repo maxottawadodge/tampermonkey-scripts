@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.22
+// @version      1.23
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -641,12 +641,12 @@
     }
 
     function syncPanelWithRoute() {
-        const isVehicleCreatePage =
-            /^\/marketplace\/create\/vehicle\/?$/.test(window.location.pathname);
+        const isSupportedPage =
+            /^\/marketplace\/(?:create\/vehicle|edit|item\/\d+)\/?$/.test(window.location.pathname);
         const panel = document.getElementById(panelId);
-        if (isVehicleCreatePage && !panel) {
+        if (isSupportedPage && !panel) {
             createPanel();
-        } else if (!isVehicleCreatePage && panel) {
+        } else if (!isSupportedPage && panel) {
             panel.remove();
         }
     }
