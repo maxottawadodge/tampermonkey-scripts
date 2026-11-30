@@ -1,4 +1,4 @@
-// Version: 1.0.1
+// Version: 1.0.2
 load('google-apps-script/library/shared-entry.gs');
 load('google-apps-script/library/price-tracker.gs');
 load('google-apps-script/library/inventory-scraper.gs');
@@ -64,27 +64,12 @@ const spreadsheet = {
     getId: () => 'original',
     getActiveSheet: () => sheet,
     getSheets: () => [sheet],
-    getActiveRangeList: () => ({ getRanges: () => selection }),
-    toast: (message, title, timeout) => { toast = { message, title, timeout }; }
+    getActiveRangeList: () => ({ getRanges: () => selection })
 };
 let dialog;
-let toast;
 globalThis.SpreadsheetApp = {
     getActiveSpreadsheet: () => spreadsheet,
-    openById: () => spreadsheet,
-    getUi: () => ({
-        showModelessDialog: (html, title) => {
-            if (!title) throw new Error('Invalid argument: title');
-            dialog = { html, title };
-        }
-    })
-};
-globalThis.HtmlService = {
-    createHtmlOutput: content => ({
-        content,
-        setWidth() { return this; },
-        setHeight() { return this; }
-    })
+    openById: () => spreadsheet
 };
 const properties = {
     PRICE_TRACKER_SPREADSHEET_ID: 'original',
@@ -95,17 +80,20 @@ const properties = {
 let reference;
 const context = {
     properties: { getProperty: key => properties[key] || null },
-    showDialog: (file, data) => {
+    showDialog: (file, data, width, height, title) => {
         assert(file === 'copy-tracker-row', 'Wrong dialog opened');
+        dialog = { width, height, title };
         reference = data;
     }
 };
 
 invoke('showCopyTrackerRow', context);
 assert(dialog.title === 'Copy vehicle row', 'Copy dialog title was missing or incorrect');
-assert(dialog.html.content.includes('Price: $40,000 plus tax and licensing.'), 'Copy dialog omitted the price disclosure');
-assert(toast.message === 'Vehicle row copied to clipboard', 'Copy action did not show its confirmation toast');
-reference = { sheetId: '7', rowNumber: 2, identityKey: 'listingId', identityValue: 'LIST-1' };
+assert(dialog.width === 560 && dialog.height === 300, 'Copy dialog is not usable');
+assert(reference.sheetId === 7 && reference.rowNumber === 2 &&
+    reference.identityKey === 'listingId' && reference.identityValue === 'LIST-1',
+    'Copy dialog did not receive the selected row identity');
+assert(reference.copiedText === '', 'Copy dialog should request the current row on click');
 values[headers.indexOf('Price')] = '$42,900';
 const originalDescription = values[headers.indexOf('Description')];
 const copiedText = invoke('getCopyTrackerRow', context, [reference]);

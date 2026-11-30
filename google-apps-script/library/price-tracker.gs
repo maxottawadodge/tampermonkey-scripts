@@ -1,4 +1,4 @@
-// Version: 1.9.1
+// Version: 1.9.2
 const PRICE_TRACKER_CONFIG = Object.freeze({
     historySheetName: 'Price History',
     trackerSheetIdProperty: 'PRICE_TRACKER_SHEET_ID',
@@ -145,37 +145,13 @@ function showCopyTrackerRow() {
     requireSalespersonSettings_();
     const { trackerSheet, rowNumber } = getSelectedTrackerRow_();
     const row = readCopyTrackerRow_(trackerSheet, rowNumber);
-    const values = [...row.values];
-    values[row.descriptionColumn - 1] = makeCopyDescription_(row.description, row.price);
-    const text = values.map(value => {
-        const str = String(value).replace(/"/g, '""');
-        return /["\t\r\n]/.test(str) ? `"${str}"` : str;
-    }).join('\t');
-
-    const ui = SpreadsheetApp.getUi();
-    const html = HtmlService.createHtmlOutput(
-        `<script>
-            const text = ${JSON.stringify(text)};
-            if (navigator.clipboard?.writeText) {
-                navigator.clipboard.writeText(text).catch(err => console.error(err));
-            } else {
-                const textarea = document.createElement('textarea');
-                textarea.value = text;
-                document.body.appendChild(textarea);
-                textarea.select();
-                document.execCommand('copy');
-                document.body.removeChild(textarea);
-            }
-            google.script.host.close();
-        </script>`
-    ).setWidth(1).setHeight(1);
-    ui.showModelessDialog(html, 'Copy vehicle row');
-
-    SpreadsheetApp.getActiveSpreadsheet().toast(
-        'Vehicle row copied to clipboard',
-        'Price Tracker',
-        3
-    );
+    trackerContext_.showDialog('copy-tracker-row', {
+        sheetId: trackerSheet.getSheetId(),
+        rowNumber,
+        identityKey: row.identityKey,
+        identityValue: row.identityValue,
+        copiedText: ''
+    }, 560, 300, 'Copy vehicle row');
 }
 
 function getCopyTrackerRow(reference) {
