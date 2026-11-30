@@ -1,11 +1,11 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.21
+// @version      1.22
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
-// @match        https://www.facebook.com/marketplace/create/vehicle*
+// @match        https://www.facebook.com/marketplace/*
 // @grant        none
 // ==/UserScript==
 
@@ -640,9 +640,27 @@
         document.body.appendChild(panel);
     }
 
+    function syncPanelWithRoute() {
+        const isVehicleCreatePage =
+            /^\/marketplace\/create\/vehicle\/?$/.test(window.location.pathname);
+        const panel = document.getElementById(panelId);
+        if (isVehicleCreatePage && !panel) {
+            createPanel();
+        } else if (!isVehicleCreatePage && panel) {
+            panel.remove();
+        }
+    }
+
+    function initialize() {
+        syncPanelWithRoute();
+        const routeObserver = new MutationObserver(syncPanelWithRoute);
+        routeObserver.observe(document.documentElement, { childList: true, subtree: true });
+        window.addEventListener('popstate', syncPanelWithRoute);
+    }
+
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', createPanel, { once: true });
+        document.addEventListener('DOMContentLoaded', initialize, { once: true });
     } else {
-        createPanel();
+        initialize();
     }
 })();
