@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.20
+// @version      1.21
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -633,7 +633,7 @@
         });
 
         const buttonContainer = document.createElement('div');
-        buttonContainer.style.cssText = 'display:flex;gap:6px;justify-content:flex-end;';
+        buttonContainer.style.cssText = 'display:flex;flex-direction:column;gap:6px;align-items:flex-end;width:fit-content;';
         buttonContainer.append(button, updatePriceButton);
 
         panel.append(status, buttonContainer);
