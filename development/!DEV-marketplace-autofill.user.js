@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.25
+// @version      1.26
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -652,7 +652,7 @@
             'padding:10px 16px;border:0;border-radius:6px;' +
             'background:#1877f2;color:#fff;font:bold 14px Arial,sans-serif;' +
             'cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);';
-        
+
         const updatePriceButton = document.createElement('button');
         updatePriceButton.type = 'button';
         updatePriceButton.textContent = 'Update price & desc';
@@ -661,9 +661,9 @@
             'background:#34a853;color:#fff;font:bold 14px Arial,sans-serif;' +
             'cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);' +
             'max-width:100%;overflow-wrap:anywhere;';
-        
+
         let clipboardContents = null;
-        
+
         button.addEventListener('click', async () => {
             button.disabled = true;
             try {
@@ -706,7 +706,6 @@
 
         updatePriceButton.addEventListener('click', async () => {
             updatePriceButton.disabled = true;
-            updatePriceButton.textContent = 'Update price & desc';
             try {
                 status.textContent = 'Reading clipboard...';
                 const clipboardData = await readClipboard();
@@ -717,6 +716,11 @@
 
                 const vehicle = getVehicleFromClipboard(clipboardData);
                 verifyMarketplaceListing(vehicle.marketplaceUrl);
+
+                const priceField = findField('Price', ['price']);
+                const oldPriceValue = priceField ? (getValueElement(priceField)?.value || '').trim() : '';
+                const oldPrice = oldPriceValue.replace(/[, $]/g, '').trim();
+
                 status.textContent = 'Updating price and generating new description...';
                 const { filledCount, failed } = await updatePriceAndDescription(vehicle);
                 verifyMarketplaceListing(vehicle.marketplaceUrl);
@@ -725,11 +729,9 @@
                         ? `Updated ${filledCount} fields. Could not update: ${failed.join(', ')}.`
                         : `Updated ${filledCount} fields; both price and description must be updated.`;
                 } else {
-                    const name = [vehicle.year, vehicle.exteriorColor, vehicle.make, vehicle.model]
-                        .filter(Boolean).join(' ');
-                    updatePriceButton.textContent =
-                        `${name} price updated to $${formatMarketplacePrice(vehicle.price)}`;
-                    status.textContent = 'Updated price and description. Review the listing before publishing.';
+                    const oldPriceDisplay = oldPrice ? `$${formatMarketplacePrice(oldPrice)}` : '—';
+                    const newPriceDisplay = `$${formatMarketplacePrice(vehicle.price)}`;
+                    status.textContent = `${oldPriceDisplay} → ${newPriceDisplay}`;
                 }
             } catch (error) {
                 console.error('Could not update price and description', error);

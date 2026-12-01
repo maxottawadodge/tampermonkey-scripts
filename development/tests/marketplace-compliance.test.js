@@ -8,7 +8,8 @@ const source = fs.readFileSync(path.join(__dirname, '../!DEV-marketplace-autofil
     .replace(/\}\)\(\);\s*$/, `
         globalThis.testHooks = {
             getVehicleFromClipboard, scraperHeaders, createPanel,
-            setFillHandlers: (fill, update) => { fillVehicleForm = fill; updatePriceAndDescription = update; }
+            setFillHandlers: (fill, update) => { fillVehicleForm = fill; updatePriceAndDescription = update; },
+            setMockFindField: (mockFn) => { findField = mockFn; }
         };
     })();`);
 const elements = [];
@@ -42,7 +43,7 @@ const context = {
     URL
 };
 vm.runInNewContext(source, context);
-const { getVehicleFromClipboard, scraperHeaders, createPanel, setFillHandlers } = context.testHooks;
+const { getVehicleFromClipboard, scraperHeaders, createPanel, setFillHandlers, setMockFindField } = context.testHooks;
 
 function row(overrides = {}, includeHeaders = false, legacy = false) {
     const values = {
@@ -108,6 +109,7 @@ assert.throws(() => getVehicleFromClipboard(row({
 
 async function testButtons() {
     const applied = [];
+    setMockFindField(() => null);
     setFillHandlers(
         async vehicle => { applied.push(['autofill', vehicle]); return { filledCount: 1, failed: [] }; },
         async vehicle => { applied.push(['update', vehicle]); return { filledCount: 2, failed: [] }; }

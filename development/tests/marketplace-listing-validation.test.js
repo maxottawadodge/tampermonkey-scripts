@@ -126,7 +126,8 @@ async function runTests() {
 
     await click(edit, edit);
     assert.deepEqual(fields.map(field => field.name), ['Price', 'Description']);
-    assert.equal(update.textContent, '2024 Black Jeep Example price updated to $42,900');
+    assert.equal(update.textContent, 'Update price & desc', 'Button text changed after success');
+    assert.equal(status.textContent, '— → $42,900', 'Success message did not show price arrow');
 
     await click(itemLink, edit);
     assert.equal(fields.length, 2, 'Item link did not match the corresponding edit URL');
@@ -150,7 +151,7 @@ async function runTests() {
     ]) {
         await click(link, page);
         assert.equal(fields.length, 0, `Unsafe update for ${link} on ${page}`);
-        assert.equal(update.textContent, 'Update price & desc', 'Previous success label remained after a failed attempt');
+        assert.equal(update.textContent, 'Update price & desc', 'Button remained in failed state');
         assert(status.textContent.includes('Mrkt') || status.textContent.includes('listing'),
             'Listing validation error was not shown');
     }
@@ -189,7 +190,7 @@ async function runTests() {
     clipboard = row({ Price: '$42,900.50' });
     window.location.href = edit;
     await update.listeners.click();
-    assert(update.textContent.endsWith('price updated to $42,900.50'), 'Success label lost cents');
+    assert(status.textContent.includes('$42,900.50'), 'Success message lost cents');
 }
 
 runTests().then(() => console.log('Marketplace listing validation tests passed'), error => {
