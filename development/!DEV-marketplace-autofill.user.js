@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.34
+// @version      1.35
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -607,11 +607,14 @@
         if (priceField) {
             console.log('priceField found:', priceField);
             console.log('priceField type:', priceField.tagName, priceField.getAttribute('role'));
+            console.log('priceField HTML:', priceField.outerHTML.substring(0, 200));
             
             // Strategy 1: Try the value element first
             const valueElement = getValueElement(priceField);
             if (valueElement) {
                 console.log('valueElement found:', valueElement.tagName);
+                console.log('valueElement.value:', valueElement.value);
+                console.log('valueElement.textContent:', valueElement.textContent);
                 oldPriceValue = valueElement.value || 
                                valueElement.textContent || 
                                valueElement.innerText ||
@@ -624,7 +627,9 @@
             
             // Strategy 2: If still empty, try all descendants
             if (!oldPriceValue) {
+                console.log('Trying descendants...');
                 const allDescendants = priceField.querySelectorAll('*');
+                console.log('Found', allDescendants.length, 'descendants');
                 for (const elem of allDescendants) {
                     const elemText = (elem.textContent || '').trim();
                     const elemValue = elem.value || '';
@@ -641,6 +646,7 @@
             
             // Strategy 3: Check the field's own properties
             if (!oldPriceValue) {
+                console.log('Trying priceField properties...');
                 oldPriceValue = priceField.textContent || 
                                priceField.innerText ||
                                priceField.getAttribute('value') ||
@@ -654,13 +660,14 @@
             if (!oldPriceValue) {
                 console.log('Searching entire page for price display...');
                 const allElements = document.querySelectorAll('[aria-label], [title], span, div, p');
+                console.log('Searching', allElements.length, 'elements');
                 for (const elem of allElements) {
                     const ariaLabel = elem.getAttribute('aria-label') || '';
                     const title = elem.getAttribute('title') || '';
                     const text = (elem.textContent || '').trim();
                     
                     // Look for elements that contain price pattern (e.g. "$31,688" or "Price: $31,688")
-                    if ((ariaLabel + title + text).match(/Price[:\s]*\$?\d+|^\$\d+/)) {
+                    if ((ariaLabel + title + text).match(/Price[:\s]*\$?\d+|^\$?\d{3,}/)) {
                         const match = (ariaLabel + title + text).match(/\$?[\d,]+/);
                         if (match) {
                             oldPriceValue = match[0];
@@ -673,7 +680,13 @@
             
             // Clean up the value - keep only price-related content
             oldPriceValue = (oldPriceValue || '').trim();
-            console.log('Final oldPriceValue:', oldPriceValue);
+            console.log('Final oldPriceValue (raw):', oldPriceValue);
+            
+            // Extract just numeric part
+            const numMatch = oldPriceValue.match(/\d+(?:[.,]\d+)*/);
+            if (numMatch) {
+                console.log('Extracted numeric part:', numMatch[0]);
+            }
         }
         
         const filled = priceField &&
@@ -797,10 +810,16 @@
                 
                 let oldPriceDisplay = '—';
                 if (oldPriceValue) {
-                    const oldPriceNum = Number(oldPriceValue.replace(/[, $]/g, '').trim());
-                    if (Number.isFinite(oldPriceNum) && oldPriceNum > 0) {
-                        oldPriceDisplay = `$${formatMarketplacePrice(oldPriceNum)}`;
+                    // Extract just the numeric part from the value
+                    const priceMatch = oldPriceValue.match(/\d+(?:[.,]\d+)*/);
+                    if (priceMatch) {
+                        const oldPriceNum = Number(priceMatch[0].replace(/,/g, ''));
+                        if (Number.isFinite(oldPriceNum) && oldPriceNum > 0) {
+                            oldPriceDisplay = `$${formatMarketplacePrice(oldPriceNum)}`;
+                            console.log('Successfully formatted oldPriceDisplay:', oldPriceDisplay);
+                        }
                     }
+                    console.log('oldPriceValue after extraction:', oldPriceValue, 'formatted to:', oldPriceDisplay);
                 }
                 
                 if (failed.length || filledCount !== 2) {
