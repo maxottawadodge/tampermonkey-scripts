@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV dhub tools
 // @namespace    http://tampermonkey.net/
-// @version      1.20
+// @version      1.21
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dhub-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dhub-tools.user.js
 // @description  Add copy-name, DealerSocket search, and click-to-call tools in DemandHub
@@ -15,10 +15,40 @@
 
     const phoneRegex =
         /(^|[^\d])(\+\d{1,3}[ .-]?(?:\(\d{3}\)|\d{3})[-.\s]?\d{3}[-.\s]?\d{4}|(?:\(\d{3}\)|\d{3})[-.\s]?\d{3}[-.\s]?\d{4})(?!\d)/;
-    const buttonStyle =
-        'display:inline-block;padding:3px;border:0;border-radius:3px;background:#2d6cdf;' +
-        'color:#fff;font:normal 8px Verdana,sans-serif;line-height:1;text-transform:uppercase;' +
-        'text-decoration:none;vertical-align:middle;cursor:pointer;white-space:nowrap;';
+    const buttonColors = {
+        blue: '#2d6cdf', call: '#2e9e4f', copy: '#f2c200', sticker: '#d33a3a',
+        decode: '#777', compare: '#7b3fc4'
+    };
+    const makeButtonStyle = (color = buttonColors.blue) =>
+        `display:inline-flex;align-items:center;padding:3px;border:0;border-radius:3px;background:${color};` +
+        `color:${color === buttonColors.copy ? '#222' : '#fff'};font:normal 9px Verdana,sans-serif;` +
+        'line-height:1;text-transform:uppercase;text-decoration:none;vertical-align:middle;' +
+        'cursor:pointer;white-space:nowrap;';
+    const buttonStyle = makeButtonStyle();
+    const iconPaths = {
+        call: ['M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.56 3.58.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.56 3.58a1 1 0 0 1-.25 1.01z', true],
+        copy: ['M8 8V4h12v12h-4M4 8h12v12H4z', false],
+        map: ['M12 22s8-7.2 8-13a8 8 0 1 0-16 0c0 5.8 8 13 8 13zm0-10a3 3 0 1 1 0-6 3 3 0 0 1 0 6z', true]
+    };
+    function createIcon(doc, kind) {
+        const [path, filled] = iconPaths[kind];
+        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('width', '11');
+        svg.setAttribute('height', '11');
+        svg.setAttribute('fill', filled ? 'currentColor' : 'none');
+        if (!filled) {
+            svg.setAttribute('stroke', 'currentColor');
+            svg.setAttribute('stroke-width', '2.5');
+            svg.setAttribute('stroke-linecap', 'round');
+            svg.setAttribute('stroke-linejoin', 'round');
+        }
+        svg.setAttribute('aria-hidden', 'true');
+        const shape = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+        shape.setAttribute('d', path);
+        svg.appendChild(shape);
+        return svg;
+    }
     const nameElementId = 'mb-edit-contact-name-text';
     const processedPhoneTextNodes = new WeakSet();
     const skippedPhoneElements =
@@ -92,8 +122,8 @@
         link.href = `tel:${phone.startsWith('+') ? '+' : ''}${digits}`;
         link.title = `Call ${phone}`;
         link.setAttribute('aria-label', `Call ${phone}`);
-        link.textContent = 'CALL';
-        link.style.cssText = `${buttonStyle}margin-left:4px;`;
+        link.appendChild(createIcon(document, 'call'));
+        link.style.cssText = `${makeButtonStyle(buttonColors.call)}margin-left:4px;`;
         return link;
     }
 
@@ -102,8 +132,8 @@
         button.type = 'button';
         button.title = `Copy ${label}`;
         button.setAttribute('aria-label', `Copy ${label}`);
-        button.textContent = 'COPY';
-        button.style.cssText = `${buttonStyle}margin-left:3px;`;
+        button.appendChild(createIcon(document, 'copy'));
+        button.style.cssText = `${makeButtonStyle(buttonColors.copy)}margin-left:4px;`;
         button.addEventListener('click', async event => {
             event.stopPropagation();
             try {
@@ -112,7 +142,7 @@
                 button.title = `Copied ${label}`;
                 window.setTimeout(() => {
                     if (button.isConnected) {
-                        button.textContent = 'COPY';
+                        button.replaceChildren(createIcon(document, 'copy'));
                         button.title = `Copy ${label}`;
                     }
                 }, 1000);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV cdjr tools
 // @namespace    http://tampermonkey.net/
-// @version      5.24
+// @version      5.25
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @description  Inventory search, VIN decode, window sticker, and copy tools
@@ -64,7 +64,7 @@
                 border-radius: 4px;
                 background: #2d6cdf;
                 color: #fff;
-                font: 8px Verdana, sans-serif;
+                font: 9px Verdana, sans-serif;
                 cursor: pointer;
                 white-space: nowrap;
             }
@@ -125,7 +125,7 @@
                     border-radius: 4px;
                     background: #2d6cdf;
                     color: #fff;
-                    font: 8px Verdana, sans-serif;
+                    font: 9px Verdana, sans-serif;
                     cursor: pointer;
                 }
                 #ocdj-search-container.mobile-collapsed {
@@ -275,7 +275,7 @@
                 'ocdj-search-mobile-collapsed',
                 String(collapsed)
             );
-            mobileToggle.textContent = collapsed ? '⌕' : '×';
+            mobileToggle.textContent = collapsed ? 'SEARCH' : 'CLOSE';
             mobileToggle.title = collapsed
                 ? 'Expand inventory search'
                 : 'Collapse inventory search';
@@ -402,12 +402,12 @@
         navigator.clipboard.writeText(value)
             .then(() => {
 
-                const original = button.textContent;
+                const original = [...button.childNodes].map(node => node.cloneNode(true));
 
                 button.textContent = '✓';
 
                 setTimeout(() => {
-                    button.textContent = original;
+                    button.replaceChildren(...original);
                 }, 1250);
 
             })
@@ -502,25 +502,54 @@ ${rows.map(row => `
         }
     }
 
+    function buttonColor(text) {
+        if (/sticker/i.test(text)) return '#d33a3a';
+        if (/decode/i.test(text)) return '#777';
+        if (text === 'VIN' || text === 'Stock') return '#f2c200';
+        return '#2d6cdf';
+    }
+
+    function setButtonContent(button, text) {
+        if (text !== 'VIN' && text !== 'Stock') {
+            button.textContent = text;
+            return;
+        }
+        button.title = `Copy ${text}`;
+        button.setAttribute('aria-label', `Copy ${text}`);
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('width', '11');
+        svg.setAttribute('height', '11');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2.5');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        svg.setAttribute('aria-hidden', 'true');
+        const shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        shape.setAttribute('d', 'M8 8V4h12v12h-4M4 8h12v12H4z');
+        svg.appendChild(shape);
+        button.append(svg, text);
+    }
+
     function makeMiniButton(text, clickHandler) {
 
         const button = document.createElement('button');
 
-        button.textContent = text;
-        if (text === 'VIN' || text === 'Stock') {
-            button.title = `Copy ${text}`;
-            button.setAttribute('aria-label', `Copy ${text}`);
-        }
+        setButtonContent(button, text);
 
         button.style.cssText = `
-            background:#2d6cdf;
-            color:#fff;
+            display:inline-flex;
+            align-items:center;
+            gap:3px;
+            background:${buttonColor(text)};
+            color:${buttonColor(text) === '#f2c200' ? '#222' : '#fff'};
             border:none;
             border-radius:4px;
             padding:3px;
             font-family:Verdana,sans-serif;
             line-height:1;
-            font-size:8px;
+            font-size:9px;
             font-weight:normal;
             text-transform:uppercase;
             cursor:pointer;
@@ -581,26 +610,6 @@ ${rows.map(row => `
                 padding-bottom: 0px;
             `;
 
-            if (isCDJR(vin)) {
-
-                toolbar.appendChild(
-                    makeMiniButton(
-                        'Sticker',
-                        () => window.open(
-                            `https://www.chrysler.com/hostd/windowsticker/getWindowStickerPdf.do?vin=${vin}`,
-                            '_blank'
-                        )
-                    )
-                );
-            }
-
-            toolbar.appendChild(
-                makeMiniButton(
-                    'Decode',
-                    () => decodeVIN(vin)
-                )
-            );
-
             toolbar.appendChild(
                 makeMiniButton(
                     'VIN',
@@ -621,6 +630,26 @@ ${rows.map(row => `
                 );
             }
 
+            if (isCDJR(vin)) {
+
+                toolbar.appendChild(
+                    makeMiniButton(
+                        'Sticker',
+                        () => window.open(
+                            `https://www.chrysler.com/hostd/windowsticker/getWindowStickerPdf.do?vin=${vin}`,
+                            '_blank'
+                        )
+                    )
+                );
+            }
+
+            toolbar.appendChild(
+                makeMiniButton(
+                    'Decode',
+                    () => decodeVIN(vin)
+                )
+            );
+
             linkArea.insertBefore(
                 toolbar,
                 linkArea.firstChild
@@ -639,24 +668,23 @@ ${rows.map(row => `
 
         const button = document.createElement('button');
 
-        button.textContent = text;
-        if (text === 'VIN' || text === 'Stock') {
-            button.title = `Copy ${text}`;
-            button.setAttribute('aria-label', `Copy ${text}`);
-        }
+        setButtonContent(button, text);
 
         button.style.cssText = `
             position:fixed;
             top:${top}px;
             right:15px;
             z-index:999999;
-            background:#2d6cdf;
-            color:#fff;
+            display:flex;
+            align-items:center;
+            gap:3px;
+            background:${buttonColor(text)};
+            color:${buttonColor(text) === '#f2c200' ? '#222' : '#fff'};
             border:none;
             border-radius:4px;
             padding:3px;
             font-family:Verdana,sans-serif;
-            font-size:8px;
+            font-size:9px;
             font-weight:normal;
             text-transform:uppercase;
             cursor:pointer;
@@ -730,6 +758,25 @@ ${rows.map(row => `
 
     let top = 100;
 
+    let copyBtn;
+    copyBtn = createFloatingButton(
+        'VIN',
+        top,
+        () => copyVIN(vin, copyBtn)
+    );
+    top += 35;
+
+    if (stockNumber) {
+        createFloatingButton(
+            'Stock',
+            top,
+            function () {
+                copyValue(stockNumber, this, 'stock number');
+            }
+        );
+        top += 35;
+    }
+
     if (isCDJR(vin)) {
         createFloatingButton(
             'Window Sticker',
@@ -747,24 +794,5 @@ ${rows.map(row => `
         top,
         () => decodeVIN(vin)
     );
-    top += 35;
-
-    let copyBtn;
-    copyBtn = createFloatingButton(
-        'VIN',
-        top,
-        () => copyVIN(vin, copyBtn)
-    );
-
-    if (stockNumber) {
-        top += 35;
-        createFloatingButton(
-            'Stock',
-            top,
-            function () {
-                copyValue(stockNumber, this, 'stock number');
-            }
-        );
-    }
 
 })();

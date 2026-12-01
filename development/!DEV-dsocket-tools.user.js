@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV dsocket tools
 // @namespace    http://tampermonkey.net/
-// @version      4.12
+// @version      4.13
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @description  Auto-populate DealerSocket searches and add copy/contact tools
@@ -15,10 +15,40 @@
     'use strict';
 
     const storageKey = 'dealerSocketAutoSearch';
-    const buttonStyle =
-        'display:inline-block;padding:3px;border:0;border-radius:3px;background:#2d6cdf;' +
-        'color:#fff;font:normal 8px Verdana,sans-serif;line-height:1;text-transform:uppercase;' +
-        'text-decoration:none;vertical-align:middle;cursor:pointer;white-space:nowrap;';
+    const buttonColors = {
+        blue: '#2d6cdf', call: '#2e9e4f', copy: '#f2c200', sticker: '#d33a3a',
+        decode: '#777', compare: '#7b3fc4'
+    };
+    const makeButtonStyle = (color = buttonColors.blue) =>
+        `display:inline-flex;align-items:center;padding:3px;border:0;border-radius:3px;background:${color};` +
+        `color:${color === buttonColors.copy ? '#222' : '#fff'};font:normal 9px Verdana,sans-serif;` +
+        'line-height:1;text-transform:uppercase;text-decoration:none;vertical-align:middle;' +
+        'cursor:pointer;white-space:nowrap;';
+    const buttonStyle = makeButtonStyle();
+    const iconPaths = {
+        call: ['M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.56 3.58.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.56 3.58a1 1 0 0 1-.25 1.01z', true],
+        copy: ['M8 8V4h12v12h-4M4 8h12v12H4z', false],
+        map: ['M12 22s8-7.2 8-13a8 8 0 1 0-16 0c0 5.8 8 13 8 13zm0-10a3 3 0 1 1 0-6 3 3 0 0 1 0 6z', true]
+    };
+    function createIcon(doc, kind) {
+        const [path, filled] = iconPaths[kind];
+        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('width', '11');
+        svg.setAttribute('height', '11');
+        svg.setAttribute('fill', filled ? 'currentColor' : 'none');
+        if (!filled) {
+            svg.setAttribute('stroke', 'currentColor');
+            svg.setAttribute('stroke-width', '2.5');
+            svg.setAttribute('stroke-linecap', 'round');
+            svg.setAttribute('stroke-linejoin', 'round');
+        }
+        svg.setAttribute('aria-hidden', 'true');
+        const shape = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+        shape.setAttribute('d', path);
+        svg.appendChild(shape);
+        return svg;
+    }
 
     function getUrlSearchTerm() {
         const hashQuery = window.location.hash.split('?')[1] || '';
@@ -100,8 +130,8 @@
         link.title = `Call ${phone}`;
         link.setAttribute('aria-label', `Call ${phone}`);
         link.dataset.dealerSocketPhoneLink = 'true';
-        link.textContent = 'CALL';
-        link.style.cssText = `${buttonStyle}margin-left:4px;`;
+        link.appendChild(createIcon(doc, 'call'));
+        link.style.cssText = `${makeButtonStyle(buttonColors.call)}margin-left:4px;`;
         return link;
     }
 
@@ -113,7 +143,7 @@
         link.rel = 'noopener noreferrer';
         link.title = 'Search in DemandHub';
         link.setAttribute('aria-label', 'Search in DemandHub');
-        link.style.cssText = `${buttonStyle}margin-left:5px;`;
+        link.style.cssText = `${buttonStyle}margin-left:4px;`;
         link.textContent = 'DHUB';
         return link;
     }
@@ -124,8 +154,8 @@
         button.title = `Copy ${label}`;
         button.setAttribute('aria-label', `Copy ${label}`);
         button.dataset[marker] = 'true';
-        button.textContent = 'COPY';
-        button.style.cssText = `${buttonStyle}margin-left:3px;`;
+        button.appendChild(createIcon(doc, 'copy'));
+        button.style.cssText = `${makeButtonStyle(buttonColors.copy)}margin-left:4px;`;
         button.dataset.copyValue = value;
         button.dataset.copyLabel = label;
         return button;
@@ -206,7 +236,7 @@
                 control.title = `Copied ${control.dataset.copyLabel}`;
                 setTimeout(() => {
                     if (control.isConnected) {
-                        control.textContent = 'COPY';
+                        control.replaceChildren(createIcon(doc, 'copy'));
                         control.title = `Copy ${control.dataset.copyLabel}`;
                     }
                 }, 1000);
@@ -292,7 +322,8 @@
         }
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        link.style.cssText = `${buttonStyle}margin-left:4px;`;
+        link.style.cssText =
+            `${makeButtonStyle(sticker ? buttonColors.sticker : buttonColors.blue)}margin-left:4px;`;
         link.addEventListener('click', event => event.stopPropagation());
         return link;
     }
@@ -345,7 +376,7 @@
         button.setAttribute('aria-label', `Decode VIN ${vin}`);
         button.dataset.dealerSocketVinDecode = 'true';
         button.dataset.vin = vin;
-        button.style.cssText = `${buttonStyle}margin-left:4px;`;
+        button.style.cssText = `${makeButtonStyle(buttonColors.decode)}margin-left:4px;`;
         return button;
     }
 
@@ -398,20 +429,6 @@
             }
             range.collapse(true);
             const doc = position.node.ownerDocument;
-            if (isCDJR) {
-                if (!existingMarkers.has('dealerSocketVinLink')) {
-                    const stickerLink = createVinLink(doc, vin, { sticker: true });
-                    range.insertNode(stickerLink);
-                    range.setStartAfter(stickerLink);
-                    range.collapse(true);
-                }
-                if (!existingMarkers.has('dealerSocketVinSearch')) {
-                    const searchLink = createVinLink(doc, vin);
-                    range.insertNode(searchLink);
-                    range.setStartAfter(searchLink);
-                    range.collapse(true);
-                }
-            }
             if (!existingMarkers.has('dealerSocketVinCopy')) {
                 const copyButton = createCopyButton(
                     doc, vin, 'VIN', 'dealerSocketVinCopy'
@@ -420,8 +437,20 @@
                 range.setStartAfter(copyButton);
                 range.collapse(true);
             }
+            if (isCDJR && !existingMarkers.has('dealerSocketVinLink')) {
+                const stickerLink = createVinLink(doc, vin, { sticker: true });
+                range.insertNode(stickerLink);
+                range.setStartAfter(stickerLink);
+                range.collapse(true);
+            }
             if (!existingMarkers.has('dealerSocketVinDecode')) {
-                range.insertNode(createVinDecodeButton(doc, vin));
+                const decodeButton = createVinDecodeButton(doc, vin);
+                range.insertNode(decodeButton);
+                range.setStartAfter(decodeButton);
+                range.collapse(true);
+            }
+            if (isCDJR && !existingMarkers.has('dealerSocketVinSearch')) {
+                range.insertNode(createVinLink(doc, vin));
             }
         }
     }
@@ -473,14 +502,6 @@
                 range.setStartAfter(phoneLink);
                 range.collapse(true);
             }
-            if (!existingMarkers.has('dealerSocketPhoneCopy')) {
-                const copyButton = createCopyButton(
-                    doc, phone, 'phone number', 'dealerSocketPhoneCopy'
-                );
-                range.insertNode(copyButton);
-                range.setStartAfter(copyButton);
-                range.collapse(true);
-            }
             const demandHubLink = existing.find(control =>
                 control.dataset.dealerSocketDemandHubSearch === 'true'
             );
@@ -488,10 +509,18 @@
                 if (demandHubLink) {
                     demandHubLink.href = 'https://app.demandhub.co/inbox?dhsearch=' + encodeURIComponent(phone);
                 } else {
-                    range.insertNode(createDemandHubLink(doc, phone));
+                    const hubLink = createDemandHubLink(doc, phone);
+                    range.insertNode(hubLink);
+                    range.setStartAfter(hubLink);
+                    range.collapse(true);
                 }
             } else if (demandHubLink) {
                 demandHubLink.remove();
+            }
+            if (!existingMarkers.has('dealerSocketPhoneCopy')) {
+                range.insertNode(createCopyButton(
+                    doc, phone, 'phone number', 'dealerSocketPhoneCopy'
+                ));
             }
         }
     }
@@ -630,8 +659,8 @@
         link.title = `Search Google Maps for ${address}`;
         link.setAttribute('aria-label', 'Open address in Google Maps');
         link.dataset.dealerSocketMapsLink = 'true';
-        link.textContent = 'MAP';
-        link.style.cssText = `${buttonStyle}margin-left:3px;`;
+        link.appendChild(createIcon(doc, 'map'));
+        link.style.cssText = `${buttonStyle}margin-left:4px;`;
 
         return link;
     }
