@@ -717,10 +717,17 @@
                 const vehicle = getVehicleFromClipboard(clipboardData);
                 verifyMarketplaceListing(vehicle.marketplaceUrl);
 
+                let oldPriceDisplay = '—';
                 const priceField = findField('Price', ['price']);
-                const oldPriceValue = priceField ? (getValueElement(priceField)?.value || '').trim() : '';
-                const oldPriceNum = oldPriceValue ? Number(oldPriceValue.replace(/[, $]/g, '').trim()) : null;
-                const oldPriceDisplay = Number.isFinite(oldPriceNum) ? `$${formatMarketplacePrice(oldPriceNum)}` : '—';
+                if (priceField) {
+                    const valueElement = getValueElement(priceField);
+                    if (valueElement && valueElement.value) {
+                        const oldPriceNum = Number(valueElement.value.replace(/[, $]/g, '').trim());
+                        if (Number.isFinite(oldPriceNum) && oldPriceNum > 0) {
+                            oldPriceDisplay = `$${formatMarketplacePrice(oldPriceNum)}`;
+                        }
+                    }
+                }
 
                 status.textContent = 'Updating price and generating new description...';
                 const { filledCount, failed } = await updatePriceAndDescription(vehicle);
