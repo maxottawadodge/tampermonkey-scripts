@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.36
+// @version      1.37
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -595,122 +595,122 @@
         return { filledCount, failed };
     }
 
+    async function extractCurrentPriceFromPage() {
+        // Try to find the current price displayed on the marketplace page
+        // This might be in a preview, summary, or display area
+        
+        console.log('Extracting current price from page display...');
+        
+        // Look for price in common locations
+        const selectors = [
+            '[aria-label*="price" i]',
+            '[aria-label*="Price" i]',
+            '[title*="price" i]',
+            '[title*="Price" i]',
+            'div:has(> span:contains("$"))',
+            'span:contains("$")'
+        ];
+        
+        // Search for elements displaying prices
+        const priceElements = document.querySelectorAll('span, div, p, button, [role="button"]');
+        
+        for (const elem of priceElements) {
+            const text = (elem.textContent || '').trim();
+            const ariaLabel = elem.getAttribute('aria-label') || '';
+            const title = elem.getAttribute('title') || '';
+            
+            // Look for price patterns
+            const combined = text + ' ' + ariaLabel + ' ' + title;
+            
+            // Match patterns like "$31,688", "Price $31,688", etc
+            if (combined.match(/\$[\d,]+(?:\.\d{2})?|\d{3,}(?:,\d{3})*(?:\.\d{2})?/)) {
+                // Extract just the price number
+                const match = combined.match(/\$?([\d,]+(?:\.\d{2})?)/);
+                if (match && text.length < 100) { // avoid huge text blocks
+                    const priceStr = match[1] || match[0];
+                    console.log('Found price on page:', priceStr, 'in element:', elem.tagName, 'text:', text.substring(0, 50));
+                    return priceStr;
+                }
+            }
+        }
+        
+        return '';
+    }
+
     async function updatePriceAndDescription(vehicle) {
         const failed = [];
         let filledCount = 0;
         const verifyListing = () => verifyMarketplaceListing(vehicle.marketplaceUrl);
 
         verifyListing();
-        const priceField = findField('Price', ['price']);
-        let oldPriceValue = '';
         
-        if (priceField) {
-            // First, ensure the field is in view and interactive
-            priceField.scrollIntoView({ block: 'center', inline: 'nearest' });
-            await new Promise(resolve => setTimeout(resolve, 100));
+        // First, try to get the displayed price from the page
+        let oldPriceValue = await extractCurrentPriceFromPage();
+        console.log('Got price from page display:', oldPriceValue);
+        
+        // If that didn't work, try the form field approach
+        if (!oldPriceValue) {
+            const priceField = findField('Price', ['price']);
             
-            console.log('priceField found:', priceField);
-            console.log('priceField type:', priceField.tagName, priceField.getAttribute('role'));
-            console.log('priceField HTML:', priceField.outerHTML.substring(0, 200));
-            
-            // Try to focus to trigger any lazy loading
-            const valueElement = getValueElement(priceField);
-            if (valueElement && valueElement.focus) {
-                valueElement.focus();
-                await new Promise(resolve => setTimeout(resolve, 50));
-            }
-            
-            // Strategy 1: Try the value element first
-            if (valueElement) {
-                console.log('valueElement found:', valueElement.tagName);
-                console.log('valueElement.value:', valueElement.value);
-                console.log('valueElement.textContent:', valueElement.textContent);
-                console.log('valueElement.placeholder:', valueElement.placeholder);
-                console.log('valueElement.getAttribute("data-value"):', valueElement.getAttribute('data-value'));
+            if (priceField) {
+                // First, ensure the field is in view and interactive
+                priceField.scrollIntoView({ block: 'center', inline: 'nearest' });
+                await new Promise(resolve => setTimeout(resolve, 100));
                 
-                oldPriceValue = valueElement.value || 
-                               valueElement.textContent || 
-                               valueElement.innerText ||
-                               valueElement.getAttribute('value') ||
-                               valueElement.getAttribute('data-value') ||
-                               valueElement.getAttribute('aria-label') ||
-                               valueElement.getAttribute('title') ||
-                               '';
-                console.log('oldPriceValue from valueElement:', oldPriceValue);
-            }
-            
-            // Strategy 2: If still empty, try all descendants
-            if (!oldPriceValue) {
-                console.log('Trying descendants...');
-                const allDescendants = priceField.querySelectorAll('*');
-                console.log('Found', allDescendants.length, 'descendants');
-                for (const elem of allDescendants) {
-                    const elemText = (elem.textContent || '').trim();
-                    const elemValue = elem.value || '';
-                    const elemLabel = elem.getAttribute('aria-label') || '';
-                    const elemTitle = elem.getAttribute('title') || '';
-                    
-                    // Look for any element that looks like a price (contains $ or digits)
-                    if ((elemText || elemValue || elemLabel || elemTitle).match(/\$|^\d+/)) {
-                        oldPriceValue = elemText || elemValue || elemLabel || elemTitle;
-                        console.log('Found price in descendant:', elem.tagName, '- value:', oldPriceValue);
-                        break;
-                    }
+                console.log('priceField found:', priceField);
+                console.log('priceField type:', priceField.tagName, priceField.getAttribute('role'));
+                
+                // Try to focus to trigger any lazy loading
+                const valueElement = getValueElement(priceField);
+                if (valueElement && valueElement.focus) {
+                    valueElement.focus();
+                    await new Promise(resolve => setTimeout(resolve, 50));
                 }
-            }
-            
-            // Strategy 3: Check the field's own properties
-            if (!oldPriceValue) {
-                console.log('Trying priceField properties...');
-                oldPriceValue = priceField.textContent || 
-                               priceField.innerText ||
-                               priceField.getAttribute('value') ||
-                               priceField.getAttribute('data-value') ||
-                               priceField.getAttribute('aria-label') ||
-                               priceField.getAttribute('title') ||
-                               '';
-                console.log('oldPriceValue from priceField:', oldPriceValue);
-            }
-            
-            // Strategy 4: Look for price display anywhere on the page (like in a preview/summary)
-            if (!oldPriceValue) {
-                console.log('Searching entire page for price display...');
-                const allElements = document.querySelectorAll('[aria-label], [title], span, div, p, button');
-                console.log('Searching', allElements.length, 'elements');
-                for (const elem of allElements) {
-                    const ariaLabel = elem.getAttribute('aria-label') || '';
-                    const title = elem.getAttribute('title') || '';
-                    const text = (elem.textContent || '').trim();
-                    
-                    // Skip if it's part of the price field itself (we already tried that)
-                    if (priceField.contains(elem)) continue;
-                    
-                    // Look for elements that contain price pattern (e.g. "$31,688" or "Price: $31,688")
-                    if ((ariaLabel + title + text).match(/Price[:\s]*\$?\d+|^\$?\d{3,}/)) {
-                        const match = (ariaLabel + title + text).match(/\$?[\d,]+/);
-                        if (match) {
-                            oldPriceValue = match[0];
-                            console.log('Found price on page:', elem.tagName, '- value:', oldPriceValue);
+                
+                // Try the value element first
+                if (valueElement) {
+                    console.log('valueElement found:', valueElement.tagName);
+                    oldPriceValue = valueElement.value || 
+                                   valueElement.textContent || 
+                                   valueElement.innerText ||
+                                   valueElement.getAttribute('value') ||
+                                   valueElement.getAttribute('data-value') ||
+                                   valueElement.getAttribute('aria-label') ||
+                                   '';
+                    console.log('oldPriceValue from valueElement:', oldPriceValue);
+                }
+                
+                // If still empty, try descendants
+                if (!oldPriceValue) {
+                    const allDescendants = priceField.querySelectorAll('*');
+                    for (const elem of allDescendants) {
+                        const elemText = (elem.textContent || '').trim();
+                        const elemValue = elem.value || '';
+                        
+                        if ((elemText || elemValue).match(/\$|^\d+/)) {
+                            oldPriceValue = elemText || elemValue;
+                            console.log('Found price in descendant:', elem.tagName, oldPriceValue);
                             break;
                         }
                     }
                 }
-            }
-            
-            // Clean up the value - keep only price-related content
-            oldPriceValue = (oldPriceValue || '').trim();
-            console.log('Final oldPriceValue (raw):', JSON.stringify(oldPriceValue));
-            console.log('Final oldPriceValue (length):', oldPriceValue.length);
-            
-            // Extract just numeric part
-            const numMatch = oldPriceValue.match(/\d+(?:[.,]\d+)*/);
-            if (numMatch) {
-                console.log('Extracted numeric part:', numMatch[0]);
-            } else {
-                console.log('No numeric part found in:', oldPriceValue);
+                
+                // Try field's own properties
+                if (!oldPriceValue) {
+                    oldPriceValue = priceField.textContent || 
+                                   priceField.innerText ||
+                                   priceField.getAttribute('value') ||
+                                   '';
+                    console.log('oldPriceValue from priceField:', oldPriceValue);
+                }
             }
         }
         
+        oldPriceValue = (oldPriceValue || '').trim();
+        console.log('Final oldPriceValue:', oldPriceValue);
+        
+        // Now update the price
+        const priceField = findField('Price', ['price']);
         const filled = priceField &&
             await fillField(priceField, vehicle.price, false, [], verifyListing);
         const priceWasFormatted = priceField &&
