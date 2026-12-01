@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV dhub tools
 // @namespace    http://tampermonkey.net/
-// @version      1.22
+// @version      1.23
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dhub-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dhub-tools.user.js
 // @description  Add copy-name, DealerSocket search, and click-to-call tools in DemandHub
@@ -21,7 +21,7 @@
     };
     const makeButtonStyle = (color = buttonColors.blue) =>
         `display:inline-flex;align-items:center;justify-content:center;text-align:center;padding:3px;border:0;border-radius:3px;background:${color};` +
-        `color:${color === buttonColors.copy ? '#222' : '#fff'};font:normal 9px Verdana,sans-serif;` +
+        `color:${color === buttonColors.copy ? '#222' : '#fff'};font:normal 10px system-ui,sans-serif;` +
         'line-height:1;text-transform:uppercase;text-decoration:none;vertical-align:middle;' +
         'cursor:pointer;white-space:nowrap;';
     const buttonStyle = makeButtonStyle();
@@ -34,8 +34,8 @@
         const [path, filled] = iconPaths[kind];
         const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('viewBox', '0 0 24 24');
-        svg.setAttribute('width', '11');
-        svg.setAttribute('height', '11');
+        svg.setAttribute('width', '10');
+        svg.setAttribute('height', '10');
         svg.setAttribute('fill', filled ? 'currentColor' : 'none');
         if (!filled) {
             svg.setAttribute('stroke', 'currentColor');

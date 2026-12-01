@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV DealerSocket Auto Refresh
 // @namespace    http://tampermonkey.net/
-// @version      1.6
+// @version      1.7
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-auto-refresh.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-auto-refresh.user.js
 // @description  Refresh DealerSocket pages on a repeating interval
@@ -77,7 +77,7 @@
     button.type = 'button';
     button.style.cssText =
         'padding:3px;text-align:center;border:0;border-radius:3px;background:#2d6cdf;color:#fff;' +
-        'font:normal 9px Verdana,sans-serif;line-height:1;text-transform:uppercase;cursor:pointer;';
+        'font:normal 10px system-ui,sans-serif;line-height:1;text-transform:uppercase;cursor:pointer;';
 
     const status = document.createElement('span');
     status.setAttribute('aria-live', 'polite');

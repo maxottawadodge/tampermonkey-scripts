@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV cdjr tools
 // @namespace    http://tampermonkey.net/
-// @version      5.33
+// @version      5.34
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @description  Inventory search, VIN decode, window sticker, and copy tools
@@ -65,7 +65,8 @@
                 border-radius: 4px;
                 background: #2d6cdf;
                 color: #fff;
-                font: 9px Verdana, sans-serif;
+                font: 10px system-ui, sans-serif;
+                line-height: 1;
                 cursor: pointer;
                 white-space: nowrap;
             }
@@ -127,7 +128,8 @@
                     border-radius: 4px;
                     background: #2d6cdf;
                     color: #fff;
-                    font: 9px Verdana, sans-serif;
+                    font: 10px system-ui, sans-serif;
+                line-height: 1;
                     cursor: pointer;
                 }
                 #ocdj-search-container.mobile-collapsed {
@@ -524,8 +526,8 @@ ${rows.map(row => `
         button.setAttribute('aria-label', `Copy ${text}`);
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('viewBox', '0 0 24 24');
-        svg.setAttribute('width', '11');
-        svg.setAttribute('height', '11');
+        svg.setAttribute('width', '10');
+        svg.setAttribute('height', '10');
         svg.setAttribute('fill', 'none');
         svg.setAttribute('stroke', 'currentColor');
         svg.setAttribute('stroke-width', '2.5');
@@ -555,9 +557,9 @@ ${rows.map(row => `
             padding:3px;
             justify-content:center;
             text-align:center;
-            font-family:Verdana,sans-serif;
+            font-family:system-ui,sans-serif;
             line-height:1;
-            font-size:9px;
+            font-size:10px;
             font-weight:normal;
             text-transform:uppercase;
             cursor:pointer;
@@ -703,8 +705,8 @@ ${rows.map(row => `
             padding:3px;
             justify-content:center;
             text-align:center;
-            font-family:Verdana,sans-serif;
-            font-size:9px;
+            font-family:system-ui,sans-serif;
+            font-size:10px;
             font-weight:normal;
             text-transform:uppercase;
             cursor:pointer;
