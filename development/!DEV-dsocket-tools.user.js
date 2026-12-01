@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV dsocket tools
 // @namespace    http://tampermonkey.net/
-// @version      4.17
+// @version      4.18
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @description  Auto-populate DealerSocket searches and add copy/contact tools
@@ -135,26 +135,6 @@
         return link;
     }
 
-    function createDemandHubIcon(doc) {
-        const ns = 'http://www.w3.org/2000/svg';
-        const svg = doc.createElementNS(ns, 'svg');
-        svg.setAttribute('viewBox', '0 0 24 24');
-        svg.setAttribute('width', '15');
-        svg.setAttribute('height', '15');
-        svg.setAttribute('aria-hidden', 'true');
-        const bubble = doc.createElementNS(ns, 'path');
-        bubble.setAttribute('d', 'M4 2h16a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-8l-5 4v-4H4a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3z');
-        bubble.setAttribute('fill', '#fff');
-        const letters = doc.createElementNS(ns, 'path');
-        letters.setAttribute('d', 'M5 6v7h2.3a3.5 3.5 0 0 0 0-7zM13 6v7M19 6v7M13 9.5h6');
-        letters.setAttribute('fill', 'none');
-        letters.setAttribute('stroke', buttonColors.blue);
-        letters.setAttribute('stroke-width', '1.7');
-        letters.setAttribute('stroke-linejoin', 'round');
-        svg.append(bubble, letters);
-        return svg;
-    }
-
     function createDemandHubLink(doc, phone) {
         const link = doc.createElement('a');
         link.dataset.dealerSocketDemandHubSearch = 'true';
@@ -164,7 +144,7 @@
         link.title = 'Search in DemandHub';
         link.setAttribute('aria-label', 'Search in DemandHub');
         link.style.cssText = `${buttonStyle}margin-left:4px;`;
-        link.appendChild(createDemandHubIcon(doc));
+        link.textContent = 'DH';
         return link;
     }
 
