@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV cdjr tools
 // @namespace    http://tampermonkey.net/
-// @version      5.28
+// @version      5.29
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @description  Inventory search, VIN decode, window sticker, and copy tools
@@ -370,19 +370,23 @@
         return getVINFromText(document.body.textContent || '');
     }
 
+    function cleanStockNumber(stock) {
+        return stock ? stock.replace(/-NEW$/i, '') : stock;
+    }
+
     function getStockNumber() {
         const stockElement = document.querySelector('[data-stock-number]');
         const stockNumber = stockElement?.dataset.stockNumber?.trim();
 
         if (stockNumber) {
-            return stockNumber;
+            return cleanStockNumber(stockNumber);
         }
 
         const match = (document.body.textContent || '').match(
             /\bStock\s*(?:#|number|no\.?)\s*:?\s*([A-Z0-9-]+)/i
         );
 
-        return match ? match[1] : null;
+        return match ? cleanStockNumber(match[1]) : null;
     }
 
     const cdjrWmis = new Set([
@@ -586,7 +590,7 @@ ${rows.map(row => `
             }
 
             const vin = vinInput.dataset.vin;
-            const stockNumber = vinInput.dataset.stockNumber;
+            const stockNumber = cleanStockNumber(vinInput.dataset.stockNumber);
 
             if (!vin || vin.length !== 17) {
                 return;
