@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV cdjr tools
 // @namespace    http://tampermonkey.net/
-// @version      5.30
+// @version      5.31
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @description  Inventory search, VIN decode, window sticker, and copy tools
@@ -718,6 +718,186 @@ ${rows.map(row => `
         return button;
     }
 
+    function startPhotoFilmstrip() {
+        const slider = document.querySelector('.advanced-slider');
+        const sliderBox = slider?.closest('.SliderBox') || slider?.parentElement;
+        if (!slider || !sliderBox) {
+            return false;
+        }
+
+        const filmstrip = document.createElement('div');
+        filmstrip.id = 'ocdj-filmstrip';
+        filmstrip.style.cssText = `
+            position:absolute;
+            top:100%;
+            left:0;
+            right:0;
+            display:flex;
+            gap:4px;
+            overflow-x:auto;
+            padding:4px 0;
+            margin-top:4px;
+            scrollbar-width:thin;
+        `;
+
+        const viewer = document.createElement('div');
+        viewer.id = 'ocdj-filmstrip-viewer';
+        viewer.style.cssText = `
+            display:none;
+            position:absolute;
+            inset:0;
+            z-index:20;
+            background:#fff;
+            align-items:center;
+            justify-content:center;
+        `;
+        const viewerImage = document.createElement('img');
+        viewerImage.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain;';
+        viewer.appendChild(viewerImage);
+
+        let photos = [];
+        let thumbs = [];
+        let current = -1;
+        let manual = false;
+
+        function readPhotos() {
+            return [...slider.querySelectorAll('li.slide')]
+                .map(slide => {
+                    const image = slide.querySelector('img');
+                    const link = slide.querySelector('a');
+                    const src = image?.currentSrc || image?.src || link?.href || '';
+                    return src ? { src, title: image?.alt || '' } : null;
+                })
+                .filter(Boolean);
+        }
+
+        function nativeIndex() {
+            return [...slider.querySelectorAll('li.slide')]
+                .filter(slide => slide.querySelector('img'))
+                .findIndex(slide => slide.classList.contains('active'));
+        }
+
+        function highlight(index) {
+            current = index;
+            thumbs.forEach((thumb, i) => {
+                const selected = i === index;
+                thumb.style.outline = selected ? '2px solid #2d6cdf' : '2px solid transparent';
+                thumb.style.opacity = selected ? '1' : '.65';
+            });
+            const selectedThumb = thumbs[index];
+            if (selectedThumb) {
+                const left = selectedThumb.offsetLeft;
+                const target = left - (filmstrip.clientWidth - selectedThumb.offsetWidth) / 2;
+                filmstrip.scrollLeft = Math.max(0, target);
+            }
+        }
+
+        function show(index) {
+            if (!photos.length) {
+                return;
+            }
+            const next = (index + photos.length) % photos.length;
+            manual = true;
+            viewerImage.src = photos[next].src;
+            viewerImage.alt = photos[next].title;
+            viewer.style.display = 'flex';
+            highlight(next);
+        }
+
+        function build() {
+            photos = readPhotos();
+            filmstrip.replaceChildren();
+            thumbs = photos.map((photo, index) => {
+                const thumb = document.createElement('img');
+                thumb.src = photo.src;
+                thumb.alt = photo.title;
+                thumb.title = photo.title;
+                thumb.loading = 'lazy';
+                thumb.style.cssText = `
+                    flex:0 0 auto;
+                    width:72px;
+                    height:54px;
+                    object-fit:cover;
+                    border-radius:3px;
+                    cursor:pointer;
+                `;
+                thumb.addEventListener('click', event => {
+                    event.preventDefault();
+                    show(index);
+                });
+                filmstrip.appendChild(thumb);
+                return thumb;
+            });
+            highlight(manual ? current : Math.max(0, nativeIndex()));
+        }
+
+        function makeArrow(label, offset, side) {
+            const arrow = document.createElement('button');
+            arrow.type = 'button';
+            arrow.textContent = label;
+            arrow.setAttribute('aria-label', offset < 0 ? 'Previous photo' : 'Next photo');
+            arrow.style.cssText = `
+                position:absolute;
+                top:50%;
+                ${side}:8px;
+                transform:translateY(-50%);
+                padding:8px 10px;
+                border:0;
+                border-radius:4px;
+                background:rgba(0,0,0,.55);
+                color:#fff;
+                font:bold 16px Verdana,sans-serif;
+                line-height:1;
+                cursor:pointer;
+            `;
+            arrow.addEventListener('click', event => {
+                event.preventDefault();
+                event.stopPropagation();
+                show(current + offset);
+            });
+            return arrow;
+        }
+        viewer.append(makeArrow('‹', -1, 'left'), makeArrow('›', 1, 'right'));
+
+        document.addEventListener('keydown', event => {
+            if (viewer.style.display === 'none' ||
+                /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) {
+                return;
+            }
+            if (event.key === 'ArrowLeft') {
+                show(current - 1);
+            } else if (event.key === 'ArrowRight') {
+                show(current + 1);
+            }
+        });
+
+        const slideWrapper = slider.querySelector('.slide-wrapper') || slider;
+        if (getComputedStyle(slider).position === 'static') {
+            slider.style.position = 'relative';
+        }
+        slider.appendChild(viewer);
+        sliderBox.insertAdjacentElement('afterend', filmstrip);
+        // The slider sizes itself from its outer box, so overlay the filmstrip below it and reserve the room
+        sliderBox.parentElement.style.marginBottom = '70px';
+
+        // Follow the native carousel until a thumbnail has been chosen
+        new MutationObserver(() => {
+            if (!manual) {
+                highlight(Math.max(0, nativeIndex()));
+            }
+        }).observe(slideWrapper, { subtree: true, attributes: true, attributeFilter: ['class'] });
+
+        build();
+        const rebuildTimer = setInterval(() => {
+            const count = readPhotos().length;
+            if (count !== photos.length) {
+                build();
+            }
+        }, 1000);
+        setTimeout(() => clearInterval(rebuildTimer), 30000);
+        return true;
+    }
+
     if (handleInventoryPage()) {
         const changedCards = new Set();
         let updateScheduled = false;
@@ -768,6 +948,8 @@ ${rows.map(row => `
 
         return;
     }
+
+    startPhotoFilmstrip();
 
     const vin = getVIN();
     const stockNumber = getStockNumber();
