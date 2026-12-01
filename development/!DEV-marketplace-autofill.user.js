@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.26
+// @version      1.27
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -719,7 +719,8 @@
 
                 const priceField = findField('Price', ['price']);
                 const oldPriceValue = priceField ? (getValueElement(priceField)?.value || '').trim() : '';
-                const oldPrice = oldPriceValue.replace(/[, $]/g, '').trim();
+                const oldPriceNum = oldPriceValue ? Number(oldPriceValue.replace(/[, $]/g, '').trim()) : null;
+                const oldPriceDisplay = Number.isFinite(oldPriceNum) ? `$${formatMarketplacePrice(oldPriceNum)}` : '—';
 
                 status.textContent = 'Updating price and generating new description...';
                 const { filledCount, failed } = await updatePriceAndDescription(vehicle);
@@ -729,9 +730,19 @@
                         ? `Updated ${filledCount} fields. Could not update: ${failed.join(', ')}.`
                         : `Updated ${filledCount} fields; both price and description must be updated.`;
                 } else {
-                    const oldPriceDisplay = oldPrice ? `$${formatMarketplacePrice(oldPrice)}` : '—';
+                    const vehicleInfo = [vehicle.exteriorColor, vehicle.year, vehicle.make, vehicle.model]
+                        .filter(Boolean).join(' ');
                     const newPriceDisplay = `$${formatMarketplacePrice(vehicle.price)}`;
-                    status.textContent = `${oldPriceDisplay} → ${newPriceDisplay}`;
+                    const steps = [
+                        `✓ ${vehicleInfo}`,
+                        '✓ Confirmed correct listing',
+                        `✓ Update price ${oldPriceDisplay} → ${newPriceDisplay}`,
+                        ...(vehicle.description.includes('Previously used as a daily rental')
+                            ? ['✓ Add rental disclosure']
+                            : []),
+                        '✓ Updated whole description'
+                    ];
+                    status.textContent = steps.join('\n');
                 }
             } catch (error) {
                 console.error('Could not update price and description', error);

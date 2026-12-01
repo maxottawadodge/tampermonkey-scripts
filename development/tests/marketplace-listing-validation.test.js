@@ -127,7 +127,11 @@ async function runTests() {
     await click(edit, edit);
     assert.deepEqual(fields.map(field => field.name), ['Price', 'Description']);
     assert.equal(update.textContent, 'Update price & desc', 'Button text changed after success');
-    assert.equal(status.textContent, '— → $42,900', 'Success message did not show price arrow');
+    assert(status.textContent.includes('✓ Black 2024 Jeep Example'), 'Success message missing vehicle info');
+    assert(status.textContent.includes('✓ Confirmed correct listing'), 'Success message missing confirmation');
+    assert(status.textContent.includes('✓ Update price — → $42,900'), 'Success message missing price update');
+    assert(status.textContent.includes('✓ Add rental disclosure'), 'Success message missing rental disclosure step');
+    assert(status.textContent.includes('✓ Updated whole description'), 'Success message missing description step');
 
     await click(itemLink, edit);
     assert.equal(fields.length, 2, 'Item link did not match the corresponding edit URL');
