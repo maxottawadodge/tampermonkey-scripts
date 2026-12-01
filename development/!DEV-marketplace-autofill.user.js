@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.31
+// @version      1.32
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -606,9 +606,33 @@
         if (priceField) {
             const valueElement = getValueElement(priceField);
             if (valueElement) {
-                oldPriceValue = valueElement.value || valueElement.textContent || valueElement.innerText || '';
+                // Try multiple ways to extract value from the element
+                oldPriceValue = valueElement.value || 
+                               valueElement.textContent || 
+                               valueElement.innerText ||
+                               valueElement.getAttribute('value') ||
+                               valueElement.getAttribute('data-value') ||
+                               valueElement.getAttribute('aria-label') ||
+                               '';
             } else {
-                oldPriceValue = priceField.textContent || priceField.innerText || '';
+                // If no value element, try the field itself and its descendants
+                oldPriceValue = priceField.textContent || 
+                               priceField.innerText ||
+                               priceField.getAttribute('value') ||
+                               priceField.getAttribute('data-value') ||
+                               priceField.getAttribute('aria-label') ||
+                               '';
+            }
+            // Also check for price in child elements (like spans)
+            if (!oldPriceValue) {
+                const priceSpans = priceField.querySelectorAll('span, div, input, textarea');
+                for (const span of priceSpans) {
+                    const spanValue = span.value || span.textContent || span.innerText || '';
+                    if (spanValue && /\d/.test(spanValue)) {
+                        oldPriceValue = spanValue;
+                        break;
+                    }
+                }
             }
         }
         const filled = priceField &&
