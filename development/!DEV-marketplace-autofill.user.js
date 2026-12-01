@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.35
+// @version      1.36
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -605,22 +605,36 @@
         let oldPriceValue = '';
         
         if (priceField) {
+            // First, ensure the field is in view and interactive
+            priceField.scrollIntoView({ block: 'center', inline: 'nearest' });
+            await new Promise(resolve => setTimeout(resolve, 100));
+            
             console.log('priceField found:', priceField);
             console.log('priceField type:', priceField.tagName, priceField.getAttribute('role'));
             console.log('priceField HTML:', priceField.outerHTML.substring(0, 200));
             
-            // Strategy 1: Try the value element first
+            // Try to focus to trigger any lazy loading
             const valueElement = getValueElement(priceField);
+            if (valueElement && valueElement.focus) {
+                valueElement.focus();
+                await new Promise(resolve => setTimeout(resolve, 50));
+            }
+            
+            // Strategy 1: Try the value element first
             if (valueElement) {
                 console.log('valueElement found:', valueElement.tagName);
                 console.log('valueElement.value:', valueElement.value);
                 console.log('valueElement.textContent:', valueElement.textContent);
+                console.log('valueElement.placeholder:', valueElement.placeholder);
+                console.log('valueElement.getAttribute("data-value"):', valueElement.getAttribute('data-value'));
+                
                 oldPriceValue = valueElement.value || 
                                valueElement.textContent || 
                                valueElement.innerText ||
                                valueElement.getAttribute('value') ||
                                valueElement.getAttribute('data-value') ||
                                valueElement.getAttribute('aria-label') ||
+                               valueElement.getAttribute('title') ||
                                '';
                 console.log('oldPriceValue from valueElement:', oldPriceValue);
             }
@@ -634,11 +648,12 @@
                     const elemText = (elem.textContent || '').trim();
                     const elemValue = elem.value || '';
                     const elemLabel = elem.getAttribute('aria-label') || '';
+                    const elemTitle = elem.getAttribute('title') || '';
                     
                     // Look for any element that looks like a price (contains $ or digits)
-                    if ((elemText || elemValue || elemLabel).match(/\$|^\d+/)) {
-                        oldPriceValue = elemText || elemValue || elemLabel;
-                        console.log('Found price in descendant:', elem.tagName, oldPriceValue);
+                    if ((elemText || elemValue || elemLabel || elemTitle).match(/\$|^\d+/)) {
+                        oldPriceValue = elemText || elemValue || elemLabel || elemTitle;
+                        console.log('Found price in descendant:', elem.tagName, '- value:', oldPriceValue);
                         break;
                     }
                 }
@@ -652,6 +667,7 @@
                                priceField.getAttribute('value') ||
                                priceField.getAttribute('data-value') ||
                                priceField.getAttribute('aria-label') ||
+                               priceField.getAttribute('title') ||
                                '';
                 console.log('oldPriceValue from priceField:', oldPriceValue);
             }
@@ -659,19 +675,22 @@
             // Strategy 4: Look for price display anywhere on the page (like in a preview/summary)
             if (!oldPriceValue) {
                 console.log('Searching entire page for price display...');
-                const allElements = document.querySelectorAll('[aria-label], [title], span, div, p');
+                const allElements = document.querySelectorAll('[aria-label], [title], span, div, p, button');
                 console.log('Searching', allElements.length, 'elements');
                 for (const elem of allElements) {
                     const ariaLabel = elem.getAttribute('aria-label') || '';
                     const title = elem.getAttribute('title') || '';
                     const text = (elem.textContent || '').trim();
                     
+                    // Skip if it's part of the price field itself (we already tried that)
+                    if (priceField.contains(elem)) continue;
+                    
                     // Look for elements that contain price pattern (e.g. "$31,688" or "Price: $31,688")
                     if ((ariaLabel + title + text).match(/Price[:\s]*\$?\d+|^\$?\d{3,}/)) {
                         const match = (ariaLabel + title + text).match(/\$?[\d,]+/);
                         if (match) {
                             oldPriceValue = match[0];
-                            console.log('Found price on page:', elem.tagName, oldPriceValue);
+                            console.log('Found price on page:', elem.tagName, '- value:', oldPriceValue);
                             break;
                         }
                     }
@@ -680,12 +699,15 @@
             
             // Clean up the value - keep only price-related content
             oldPriceValue = (oldPriceValue || '').trim();
-            console.log('Final oldPriceValue (raw):', oldPriceValue);
+            console.log('Final oldPriceValue (raw):', JSON.stringify(oldPriceValue));
+            console.log('Final oldPriceValue (length):', oldPriceValue.length);
             
             // Extract just numeric part
             const numMatch = oldPriceValue.match(/\d+(?:[.,]\d+)*/);
             if (numMatch) {
                 console.log('Extracted numeric part:', numMatch[0]);
+            } else {
+                console.log('No numeric part found in:', oldPriceValue);
             }
         }
         
