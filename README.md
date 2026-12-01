@@ -17,12 +17,17 @@ This repository contains production and development Tampermonkey userscripts.
 - <a href="https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-auto-refresh.user.js" target="_blank" rel="noopener noreferrer">!DEV DealerSocket auto refresh (v1.3)</a>
 - <a href="https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-global-phone-links.user.js" target="_blank" rel="noopener noreferrer">!DEV Global phone links (v1.11)</a>
 - <a href="https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-kijiji-autofill.user.js" target="_blank" rel="noopener noreferrer">!DEV Kijiji Autofill (v1.2)</a>
-- <a href="https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js" target="_blank" rel="noopener noreferrer">!DEV Marketplace Autofill (v1.19)</a>
+- <a href="https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js" target="_blank" rel="noopener noreferrer">!DEV Marketplace Autofill (v1.24)</a>
 - <a href="https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-used-car-scraper.user.js" target="_blank" rel="noopener noreferrer">!DEV Used car scraper (v1.54)</a>
 
 Development scripts have `!DEV` names and separate update URLs so they can be
 installed alongside production scripts. Disable one environment when testing
 changes that would otherwise run on the same page.
+
+Marketplace Autofill can use a manually copied full tracker row. It adds or
+updates the price disclosure using the sheet price and adds the daily-rental
+disclosure for stock numbers starting with `R`. It requires a valid positive
+price and a description; review the listing before publishing.
 
 The global script's Compare button uses the vehicle year and, when
 available on the dealership page, its kilometres. Adjust the year and kilometre

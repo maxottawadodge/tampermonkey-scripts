@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.23
+// @version      1.24
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -199,6 +199,51 @@
         return trimmed;
     }
 
+    function prepareMarketplaceDescription(description, stock, priceText) {
+        description = description.trim();
+        if (!description) throw new Error('The copied vehicle row needs a description.');
+
+        const normalizedPrice = String(priceText).replace(/[, $]/g, '').trim();
+        const price = Number(normalizedPrice);
+        if (!/^-?\d+(?:\.\d{1,2})?$/.test(normalizedPrice) ||
+            !Number.isFinite(price) || price <= 0 ||
+            !Number.isSafeInteger(Math.round(price * 100))) {
+            throw new Error('The copied vehicle row needs a valid price.');
+        }
+
+        const priceLines = description.match(/^Price[ \t]*:[^\r\n]*$/gim) || [];
+        const recognizedPrice = /^Price:[ \t]*(?:\$[ \t]*[\d,]+(?:\.\d{1,2})?|Contact us for pricing)[ \t]+plus tax and licensing\.\r?$/im;
+        if (priceLines.length > 1 || (priceLines.length && !recognizedPrice.test(description))) {
+            throw new Error('The description has an unrecognized or duplicate price line. Remove it before autofilling.');
+        }
+
+        const contact = /(^|\r?\n)(For more information or to schedule a test drive, contact us at:)/i;
+        if (/^R/i.test(stock.trim()) &&
+            !/^[ \t]*Previously used as a daily rental\.?[ \t]*\r?$/im.test(description)) {
+            const anchor = priceLines.length ? /(^|\r?\n)(Price[ \t]*:[^\r\n]*)/i : contact;
+            if (anchor.test(description)) {
+                description = description.replace(anchor, (match, lineBreak, heading) =>
+                    `${lineBreak}Previously used as a daily rental\n.\n${heading}`
+                );
+            } else {
+                description += '\n\nPreviously used as a daily rental';
+            }
+        }
+
+        const formattedPrice = price.toLocaleString('en-CA', {
+            minimumFractionDigits: Number.isInteger(price) ? 0 : 2,
+            maximumFractionDigits: 2
+        });
+        const priceLine = `Price: $${formattedPrice} plus tax and licensing.`;
+        if (priceLines.length) return description.replace(recognizedPrice, priceLine);
+        if (contact.test(description)) {
+            return description.replace(contact, (match, lineBreak, heading) =>
+                `${lineBreak}${priceLine}\n.\n${heading}`
+            );
+        }
+        return `${description}\n\n${priceLine}`;
+    }
+
     function getVehicleFromClipboard(text) {
         const rows = parseTsv(text);
         if (!rows.length) throw new Error('The clipboard is empty.');
@@ -238,7 +283,8 @@
             const dataRow = trimTrailingEmptyCells(rows[0]);
             if (
                 rows.length !== 1 ||
-                !supportedColumnCounts.includes(dataRow.length)
+                rows[0].length < supportedColumnCounts[0] ||
+                dataRow.length > scraperHeaders.length
             ) {
                 throw new Error('Copy exactly one 23- or 24-column scraper row without the header.');
             }
@@ -258,7 +304,7 @@
                 .filter(Boolean).join(' '),
             bodyStyle: (values['Body Style'] || '').trim(),
             mileage: values.Mileage.replace(/\D/g, ''),
-            price: values.Price.replace(/[^\d.]/g, ''),
+            price: String(values.Price).replace(/[, $]/g, '').trim(),
             exteriorColor: values.Ext.trim(),
             interiorColor: /^other$/i.test(values.Int.trim())
                 ? 'Black'
@@ -266,7 +312,7 @@
             condition: 'Excellent',
             fuelType: normalizeFuelType(values['Fuel Type']),
             transmission: normalizeTransmission(values.Transmission),
-            description: values.Description.trim()
+            description: prepareMarketplaceDescription(values.Description, values.Stock, values.Price)
         };
     }
 
