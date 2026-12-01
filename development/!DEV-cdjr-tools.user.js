@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV cdjr tools
 // @namespace    http://tampermonkey.net/
-// @version      5.29
+// @version      5.30
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @description  Inventory search, VIN decode, window sticker, and copy tools
@@ -669,9 +669,21 @@ ${rows.map(row => `
         return true;
     }
 
+    function getFloatingContainer() {
+        let container = document.getElementById('ocdj-floating-buttons');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'ocdj-floating-buttons';
+            container.style.cssText =
+                'position:fixed;top:64px;right:15px;z-index:999999;display:flex;' +
+                'flex-direction:column;align-items:flex-end;gap:3px;';
+            document.body.appendChild(container);
+        }
+        return container;
+    }
+
     function createFloatingButton(
         text,
-        top,
         clickHandler,
         display
     ) {
@@ -681,10 +693,6 @@ ${rows.map(row => `
         setButtonContent(button, text, display);
 
         button.style.cssText = `
-            position:fixed;
-            top:${top}px;
-            right:15px;
-            z-index:999999;
             display:flex;
             align-items:center;
             gap:3px;
@@ -705,7 +713,7 @@ ${rows.map(row => `
 
         button.addEventListener('click', clickHandler);
 
-        document.body.appendChild(button);
+        getFloatingContainer().appendChild(button);
 
         return button;
     }
@@ -768,44 +776,35 @@ ${rows.map(row => `
         return;
     }
 
-    let top = 100;
-
     let copyBtn;
     copyBtn = createFloatingButton(
         'VIN',
-        top,
         () => copyVIN(vin, copyBtn),
         vin
     );
-    top += 22;
 
     if (stockNumber) {
         createFloatingButton(
             'Stock',
-            top,
             function () {
                 copyValue(stockNumber, this, 'stock number');
             },
             stockNumber
         );
-        top += 22;
     }
 
     if (isCDJR(vin)) {
         createFloatingButton(
             'Sticker',
-            top,
             () => window.open(
                 `https://www.chrysler.com/hostd/windowsticker/getWindowStickerPdf.do?vin=${vin}`,
                 '_blank'
             )
         );
-        top += 22;
     }
 
     createFloatingButton(
         'Decode',
-        top,
         () => decodeVIN(vin)
     );
 

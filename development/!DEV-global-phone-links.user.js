@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV global phone links
 // @namespace    http://tampermonkey.net/
-// @version      1.14
+// @version      1.15
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-global-phone-links.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-global-phone-links.user.js
 // @description  Add click-to-call links and inline VIN actions
@@ -589,8 +589,17 @@
             button = createVinComparablesButton(vin);
             button.dataset.globalDetailComps = 'true';
             button.textContent = 'Compare';
-            button.style.cssText =
-                `${makeButtonStyle(buttonColors.compare)}position:fixed;top:240px;right:15px;z-index:999999;opacity:.85;`;
+        }
+        // Join the cdjr-tools button stack when present so Compare sits with the other buttons
+        const stack = document.getElementById('ocdj-floating-buttons');
+        const fixedStyle = `${makeButtonStyle(buttonColors.compare)}position:fixed;top:64px;right:15px;z-index:999999;opacity:.85;`;
+        if (stack) {
+            if (button.parentElement !== stack) {
+                button.style.cssText = `${makeButtonStyle(buttonColors.compare)}opacity:.85;`;
+                stack.appendChild(button);
+            }
+        } else if (!button.isConnected) {
+            button.style.cssText = fixedStyle;
             document.body.appendChild(button);
         }
         if (button.dataset.vin !== vin) button.dataset.vin = vin;
