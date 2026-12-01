@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV cdjr tools
 // @namespace    http://tampermonkey.net/
-// @version      5.31
+// @version      5.32
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @description  Inventory search, VIN decode, window sticker, and copy tools
@@ -718,6 +718,21 @@ ${rows.map(row => `
         return button;
     }
 
+    function pauseCarouselByDefault() {
+        let attempts = 0;
+        const timer = setInterval(() => {
+            const toggle = document.querySelector('.timer-animation');
+            attempts++;
+            // The toggle has class "pause" while autoplaying; clicking it pauses once.
+            if (toggle && toggle.classList.contains('pause')) {
+                toggle.click();
+                clearInterval(timer);
+            } else if (toggle?.classList.contains('play') || attempts > 40) {
+                clearInterval(timer);
+            }
+        }, 250);
+    }
+
     function startPhotoFilmstrip() {
         const slider = document.querySelector('.advanced-slider');
         const sliderBox = slider?.closest('.SliderBox') || slider?.parentElement;
@@ -950,6 +965,7 @@ ${rows.map(row => `
     }
 
     startPhotoFilmstrip();
+    pauseCarouselByDefault();
 
     const vin = getVIN();
     const stockNumber = getStockNumber();
