@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV global phone links
 // @namespace    http://tampermonkey.net/
-// @version      1.15
+// @version      1.16
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-global-phone-links.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-global-phone-links.user.js
 // @description  Add click-to-call links and inline VIN actions
@@ -104,6 +104,26 @@
         return link;
     }
 
+    function createDemandHubIcon() {
+        const ns = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('width', '15');
+        svg.setAttribute('height', '15');
+        svg.setAttribute('aria-hidden', 'true');
+        const bubble = document.createElementNS(ns, 'path');
+        bubble.setAttribute('d', 'M4 2h16a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-8l-5 4v-4H4a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3z');
+        bubble.setAttribute('fill', '#fff');
+        const letters = document.createElementNS(ns, 'path');
+        letters.setAttribute('d', 'M5 6v7h2.3a3.5 3.5 0 0 0 0-7zM13 6v7M19 6v7M13 9.5h6');
+        letters.setAttribute('fill', 'none');
+        letters.setAttribute('stroke', buttonColors.blue);
+        letters.setAttribute('stroke-width', '1.7');
+        letters.setAttribute('stroke-linejoin', 'round');
+        svg.append(bubble, letters);
+        return svg;
+    }
+
     function createDemandHubLink(phone) {
         const link = document.createElement('a');
         link.dataset.globalDhubLink = 'true';
@@ -112,7 +132,7 @@
         link.rel = 'noopener noreferrer';
         link.title = 'Search in DemandHub';
         link.setAttribute('aria-label', 'Search in DemandHub');
-        link.textContent = 'DHUB';
+        link.appendChild(createDemandHubIcon());
         link.style.cssText = `${buttonStyle}margin-left:4px;`;
         return link;
     }
