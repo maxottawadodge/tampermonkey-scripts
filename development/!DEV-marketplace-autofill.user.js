@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.29
+// @version      1.30
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -602,11 +602,11 @@
 
         verifyListing();
         const priceField = findField('Price', ['price']);
-        const oldPrice = priceField ? (getValueElement(priceField)?.value || '') : '';
+        const oldPriceValue = priceField ? (getValueElement(priceField)?.value || '') : '';
         const filled = priceField &&
             await fillField(priceField, vehicle.price, false, [], verifyListing);
         const priceWasFormatted = priceField &&
-            priceMatches(oldPrice, vehicle.price);
+            priceMatches(getValueElement(priceField)?.value || '', vehicle.price);
         if (!filled && !priceWasFormatted) {
             failed.push('Price');
         } else {
@@ -624,7 +624,7 @@
         }
 
         verifyListing();
-        return { filledCount, failed };
+        return { filledCount, failed, oldPriceValue };
     }
 
     function createPanel() {
@@ -718,21 +718,18 @@
                 const vehicle = getVehicleFromClipboard(clipboardData);
                 verifyMarketplaceListing(vehicle.marketplaceUrl);
 
+                status.textContent = 'Updating price and generating new description...';
+                const { filledCount, failed, oldPriceValue } = await updatePriceAndDescription(vehicle);
+                verifyMarketplaceListing(vehicle.marketplaceUrl);
+                
                 let oldPriceDisplay = '—';
-                const priceField = findField('Price', ['price']);
-                if (priceField) {
-                    const valueElement = getValueElement(priceField);
-                    if (valueElement && valueElement.value) {
-                        const oldPriceNum = Number(valueElement.value.replace(/[, $]/g, '').trim());
-                        if (Number.isFinite(oldPriceNum) && oldPriceNum > 0) {
-                            oldPriceDisplay = `$${formatMarketplacePrice(oldPriceNum)}`;
-                        }
+                if (oldPriceValue) {
+                    const oldPriceNum = Number(oldPriceValue.replace(/[, $]/g, '').trim());
+                    if (Number.isFinite(oldPriceNum) && oldPriceNum > 0) {
+                        oldPriceDisplay = `$${formatMarketplacePrice(oldPriceNum)}`;
                     }
                 }
-
-                status.textContent = 'Updating price and generating new description...';
-                const { filledCount, failed } = await updatePriceAndDescription(vehicle);
-                verifyMarketplaceListing(vehicle.marketplaceUrl);
+                
                 if (failed.length || filledCount !== 2) {
                     status.textContent = failed.length
                         ? `Updated ${filledCount} fields. Could not update: ${failed.join(', ')}.`
