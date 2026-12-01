@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.33
+// @version      1.34
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -648,6 +648,27 @@
                                priceField.getAttribute('aria-label') ||
                                '';
                 console.log('oldPriceValue from priceField:', oldPriceValue);
+            }
+            
+            // Strategy 4: Look for price display anywhere on the page (like in a preview/summary)
+            if (!oldPriceValue) {
+                console.log('Searching entire page for price display...');
+                const allElements = document.querySelectorAll('[aria-label], [title], span, div, p');
+                for (const elem of allElements) {
+                    const ariaLabel = elem.getAttribute('aria-label') || '';
+                    const title = elem.getAttribute('title') || '';
+                    const text = (elem.textContent || '').trim();
+                    
+                    // Look for elements that contain price pattern (e.g. "$31,688" or "Price: $31,688")
+                    if ((ariaLabel + title + text).match(/Price[:\s]*\$?\d+|^\$\d+/)) {
+                        const match = (ariaLabel + title + text).match(/\$?[\d,]+/);
+                        if (match) {
+                            oldPriceValue = match[0];
+                            console.log('Found price on page:', elem.tagName, oldPriceValue);
+                            break;
+                        }
+                    }
+                }
             }
             
             // Clean up the value - keep only price-related content
