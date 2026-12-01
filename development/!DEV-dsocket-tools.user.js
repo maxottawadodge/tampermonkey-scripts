@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV dsocket tools
 // @namespace    http://tampermonkey.net/
-// @version      4.16
+// @version      4.17
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @description  Auto-populate DealerSocket searches and add copy/contact tools
@@ -400,6 +400,15 @@
         return button;
     }
 
+    // The vehicle-of-interest block already has a stock SITE button right above the VIN.
+    function hasNearbyStockNumber(node) {
+        let element = node.parentElement;
+        for (let depth = 0; element && depth < 4; depth++, element = element.parentElement) {
+            if (element.querySelector('div[name="stockNumber"]')) return true;
+        }
+        return false;
+    }
+
     function addVinLinks(textNodes) {
         const positions = [];
         let text = '';
@@ -438,6 +447,12 @@
                 ).forEach(control => control.remove());
                 existing = getFollowingControls(position.node);
             }
+            const stockSiteExists = hasNearbyStockNumber(position.node);
+            if (stockSiteExists) {
+                existing.filter(control => control.dataset.dealerSocketVinSearch === 'true')
+                    .forEach(control => control.remove());
+                existing = getFollowingControls(position.node);
+            }
             const existingMarkers = new Set(existing.map(control =>
                 Object.keys(control.dataset).find(key => control.dataset[key] === 'true')
             ));
@@ -469,7 +484,7 @@
                 range.setStartAfter(decodeButton);
                 range.collapse(true);
             }
-            if (isCDJR && !existingMarkers.has('dealerSocketVinSearch')) {
+            if (isCDJR && !stockSiteExists && !existingMarkers.has('dealerSocketVinSearch')) {
                 range.insertNode(createVinLink(doc, vin));
             }
         }
