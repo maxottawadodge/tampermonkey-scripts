@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.32
+// @version      1.33
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -603,10 +603,15 @@
         verifyListing();
         const priceField = findField('Price', ['price']);
         let oldPriceValue = '';
+        
         if (priceField) {
+            console.log('priceField found:', priceField);
+            console.log('priceField type:', priceField.tagName, priceField.getAttribute('role'));
+            
+            // Strategy 1: Try the value element first
             const valueElement = getValueElement(priceField);
             if (valueElement) {
-                // Try multiple ways to extract value from the element
+                console.log('valueElement found:', valueElement.tagName);
                 oldPriceValue = valueElement.value || 
                                valueElement.textContent || 
                                valueElement.innerText ||
@@ -614,27 +619,42 @@
                                valueElement.getAttribute('data-value') ||
                                valueElement.getAttribute('aria-label') ||
                                '';
-            } else {
-                // If no value element, try the field itself and its descendants
+                console.log('oldPriceValue from valueElement:', oldPriceValue);
+            }
+            
+            // Strategy 2: If still empty, try all descendants
+            if (!oldPriceValue) {
+                const allDescendants = priceField.querySelectorAll('*');
+                for (const elem of allDescendants) {
+                    const elemText = (elem.textContent || '').trim();
+                    const elemValue = elem.value || '';
+                    const elemLabel = elem.getAttribute('aria-label') || '';
+                    
+                    // Look for any element that looks like a price (contains $ or digits)
+                    if ((elemText || elemValue || elemLabel).match(/\$|^\d+/)) {
+                        oldPriceValue = elemText || elemValue || elemLabel;
+                        console.log('Found price in descendant:', elem.tagName, oldPriceValue);
+                        break;
+                    }
+                }
+            }
+            
+            // Strategy 3: Check the field's own properties
+            if (!oldPriceValue) {
                 oldPriceValue = priceField.textContent || 
                                priceField.innerText ||
                                priceField.getAttribute('value') ||
                                priceField.getAttribute('data-value') ||
                                priceField.getAttribute('aria-label') ||
                                '';
+                console.log('oldPriceValue from priceField:', oldPriceValue);
             }
-            // Also check for price in child elements (like spans)
-            if (!oldPriceValue) {
-                const priceSpans = priceField.querySelectorAll('span, div, input, textarea');
-                for (const span of priceSpans) {
-                    const spanValue = span.value || span.textContent || span.innerText || '';
-                    if (spanValue && /\d/.test(spanValue)) {
-                        oldPriceValue = spanValue;
-                        break;
-                    }
-                }
-            }
+            
+            // Clean up the value - keep only price-related content
+            oldPriceValue = (oldPriceValue || '').trim();
+            console.log('Final oldPriceValue:', oldPriceValue);
         }
+        
         const filled = priceField &&
             await fillField(priceField, vehicle.price, false, [], verifyListing);
         const priceWasFormatted = priceField &&
