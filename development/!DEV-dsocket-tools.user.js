@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV dsocket tools
 // @namespace    http://tampermonkey.net/
-// @version      4.9
+// @version      4.10
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @description  Auto-populate DealerSocket searches and add copy/contact tools
@@ -22,8 +22,29 @@
             new URLSearchParams(hashQuery).get('dssearch');
     }
 
+    function getSavedSearch() {
+        const saved = sessionStorage.getItem(storageKey);
+        if (!saved) return null;
+
+        try {
+            const pending = JSON.parse(saved);
+            if (typeof pending.term !== 'string' ||
+                (!pending.completed && Date.now() - pending.savedAt > 10 * 60 * 1000)) {
+                sessionStorage.removeItem(storageKey);
+                return null;
+            }
+            return pending;
+        } catch (error) {
+            sessionStorage.removeItem(storageKey);
+            console.error('DealerSocket auto search: invalid saved search term', error);
+            return null;
+        }
+    }
+
     const urlSearchTerm = getUrlSearchTerm();
-    if (urlSearchTerm) {
+    const savedSearch = getSavedSearch();
+    let completedSearchTerm = savedSearch?.completed ? savedSearch.term : null;
+    if (urlSearchTerm && urlSearchTerm !== completedSearchTerm) {
         sessionStorage.setItem(storageKey, JSON.stringify({
             term: urlSearchTerm,
             savedAt: Date.now()
@@ -32,26 +53,14 @@
 
     function getSearchTerm() {
         const fromUrl = getUrlSearchTerm();
-        if (fromUrl) return fromUrl;
-
-        const saved = sessionStorage.getItem(storageKey);
-        if (!saved) return null;
-
-        try {
-            const pending = JSON.parse(saved);
-            if (Date.now() - pending.savedAt > 10 * 60 * 1000) {
-                sessionStorage.removeItem(storageKey);
-                return null;
-            }
-            return typeof pending.term === 'string' ? pending.term : null;
-        } catch (error) {
-            sessionStorage.removeItem(storageKey);
-            console.error('DealerSocket auto search: invalid saved search term', error);
-            return null;
-        }
+        const saved = getSavedSearch();
+        if (saved?.completed && (!fromUrl || saved.term === fromUrl)) return null;
+        return fromUrl || saved?.term || null;
     }
 
     let pendingSearchTerm = getSearchTerm();
+    let parentOrigin = null;
+    let timer = null;
     const messageType = 'dealerSocketAutoSearch';
     const observedDocuments = new WeakSet();
     const observedFrames = new WeakSet();
@@ -940,35 +949,67 @@
     }
 
     window.addEventListener('message', event => {
-        if (event.source !== window.parent ||
-            !isDealerSocketOrigin(event.origin) ||
+        if (!isDealerSocketOrigin(event.origin) ||
             event.data?.type !== messageType ||
             typeof event.data.term !== 'string') {
             return;
         }
 
+        if (event.data.completed === true) {
+            const fromChild = [...document.querySelectorAll('iframe')]
+                .some(frame => frame.contentWindow === event.source);
+            if (event.source !== window.parent && !fromChild) return;
+            if (pendingSearchTerm && pendingSearchTerm !== event.data.term) return;
+            finishSearch(event.data.term);
+            return;
+        }
+        const saved = getSavedSearch();
+        if (event.source !== window.parent ||
+            completedSearchTerm === event.data.term ||
+            (saved?.completed && saved.term === event.data.term)) {
+            return;
+        }
+
+        parentOrigin = event.origin;
+        completedSearchTerm = null;
         pendingSearchTerm = event.data.term;
         sessionStorage.setItem(storageKey, JSON.stringify({
             term: pendingSearchTerm,
             savedAt: Date.now()
         }));
+        startSearchPolling();
     });
 
-    function relaySearchTerm() {
-        if (!pendingSearchTerm) return;
-
+    function relaySearchMessage(data) {
         for (const frame of document.querySelectorAll('iframe')) {
             try {
                 const targetOrigin = new URL(frame.src, window.location.href).origin;
                 if (isDealerSocketOrigin(targetOrigin)) {
-                    frame.contentWindow?.postMessage({
-                        type: messageType,
-                        term: pendingSearchTerm
-                    }, targetOrigin);
+                    frame.contentWindow?.postMessage(data, targetOrigin);
                 }
             } catch (error) {
                 console.warn('DealerSocket auto search: could not relay to CRM frame', error);
             }
+        }
+    }
+
+    function finishSearch(term) {
+        if (completedSearchTerm === term) return;
+        completedSearchTerm = term;
+        pendingSearchTerm = null;
+        sessionStorage.setItem(storageKey, JSON.stringify({
+            term,
+            savedAt: Date.now(),
+            completed: true
+        }));
+        if (timer !== null) {
+            clearInterval(timer);
+            timer = null;
+        }
+        const message = { type: messageType, term, completed: true };
+        relaySearchMessage(message);
+        if (window.parent !== window && parentOrigin) {
+            window.parent.postMessage(message, parentOrigin);
         }
     }
 
@@ -1026,9 +1067,8 @@
         return { input: null, frameOrigins };
     }
 
-    let hasLoggedReady = false;
     function tryPopulate() {
-        const searchTerm = getUrlSearchTerm() || pendingSearchTerm || getSearchTerm();
+        const searchTerm = pendingSearchTerm || getSearchTerm();
         if (!searchTerm) return false;
         pendingSearchTerm = searchTerm;
 
@@ -1051,33 +1091,44 @@
             input.blur();
         }
 
-        if (!hasLoggedReady) {
-            console.info('DealerSocket auto search: field ready');
-            hasLoggedReady = true;
-        }
+        console.info('DealerSocket auto search: field ready');
+        finishSearch(searchTerm);
         return true;
     }
 
-    let attempts = 0;
-    const timer = setInterval(() => {
-        attempts++;
-        if (!pendingSearchTerm) pendingSearchTerm = getSearchTerm();
-        relaySearchTerm();
-
-        const inputFound = tryPopulate();
-        if (attempts >= 120) {
-            clearInterval(timer);
-            if (!inputFound) {
-                const { frameOrigins } = findSearchInput();
-                console.error('DealerSocket auto search: timed out', {
-                    hasSearchTerm: Boolean(pendingSearchTerm || getSearchTerm()),
-                    inputFound: false,
-                    frameOrigins,
-                    currentOrigin: window.location.origin,
-                    isTopFrame: window === window.top
-                });
+    function startSearchPolling() {
+        if (timer !== null) return;
+        let attempts = 0;
+        timer = setInterval(() => {
+            attempts++;
+            const saved = getSavedSearch();
+            if (saved?.completed && saved.term === pendingSearchTerm) {
+                finishSearch(saved.term);
+                return;
             }
-        }
-    }, 1000);
+            if (!pendingSearchTerm) pendingSearchTerm = getSearchTerm();
+            if (pendingSearchTerm) {
+                relaySearchMessage({ type: messageType, term: pendingSearchTerm });
+            }
+
+            const inputFound = tryPopulate();
+            if (attempts >= 120 && timer !== null) {
+                clearInterval(timer);
+                timer = null;
+                if (!inputFound && pendingSearchTerm) {
+                    const { frameOrigins } = findSearchInput();
+                    console.error('DealerSocket auto search: timed out', {
+                        hasSearchTerm: true,
+                        inputFound: false,
+                        frameOrigins,
+                        currentOrigin: window.location.origin,
+                        isTopFrame: window === window.top
+                    });
+                }
+            }
+        }, 1000);
+    }
+
+    startSearchPolling();
 
 })();
