@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV dsocket tools
 // @namespace    http://tampermonkey.net/
-// @version      4.14
+// @version      4.15
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @description  Auto-populate DealerSocket searches and add copy/contact tools
@@ -774,7 +774,7 @@
                 '.item-heading, [data-dealer-socket-stock-copy], [data-dealer-socket-stock-search]'
             )
                 .forEach(element => element.remove());
-            const stock = clone.textContent.trim();
+            const stock = clone.textContent.trim().replace(/-NEW$/i, '');
             const button = stockElement.querySelector('[data-dealer-socket-stock-copy="true"]');
             let search = stockElement.querySelector('[data-dealer-socket-stock-search="true"]');
             if (!stock) {
