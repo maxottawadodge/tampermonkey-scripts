@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV global phone links
 // @namespace    http://tampermonkey.net/
-// @version      1.13
+// @version      1.14
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-global-phone-links.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-global-phone-links.user.js
 // @description  Add click-to-call links and inline VIN actions
@@ -26,7 +26,7 @@
         decode: '#777', compare: '#7b3fc4'
     };
     const makeButtonStyle = (color = buttonColors.blue) =>
-        `display:inline-flex;align-items:center;padding:3px;border:0;border-radius:3px;background:${color};` +
+        `display:inline-flex;align-items:center;justify-content:center;text-align:center;padding:3px;border:0;border-radius:3px;background:${color};` +
         `color:${color === buttonColors.copy ? '#222' : '#fff'};font:normal 9px Verdana,sans-serif;` +
         'line-height:1;text-transform:uppercase;text-decoration:none;vertical-align:middle;' +
         'cursor:pointer;white-space:nowrap;';

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV cdjr tools
 // @namespace    http://tampermonkey.net/
-// @version      5.27
+// @version      5.28
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @description  Inventory search, VIN decode, window sticker, and copy tools
@@ -60,6 +60,7 @@
             #ocdj-search-button,
             #ocdj-search-filters summary {
                 padding: 3px;
+                text-align: center;
                 border: 0;
                 border-radius: 4px;
                 background: #2d6cdf;
@@ -121,6 +122,7 @@
                     align-items: center;
                     justify-content: center;
                     padding: 3px;
+                    text-align: center;
                     border: 0;
                     border-radius: 4px;
                     background: #2d6cdf;
@@ -547,6 +549,8 @@ ${rows.map(row => `
             border:none;
             border-radius:4px;
             padding:3px;
+            justify-content:center;
+            text-align:center;
             font-family:Verdana,sans-serif;
             line-height:1;
             font-size:9px;
@@ -685,6 +689,8 @@ ${rows.map(row => `
             border:none;
             border-radius:4px;
             padding:3px;
+            justify-content:center;
+            text-align:center;
             font-family:Verdana,sans-serif;
             font-size:9px;
             font-weight:normal;
