@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV dhub tools
 // @namespace    http://tampermonkey.net/
-// @version      1.18
+// @version      1.19
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dhub-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dhub-tools.user.js
 // @description  Add copy-name, DealerSocket search, and click-to-call tools in DemandHub
@@ -31,14 +31,14 @@
         let attempts = 0;
         const timer = window.setInterval(() => {
             attempts++;
-            const input = document.querySelector('input.mb-list-search-input');
+            const input = document.querySelector('#mb-nc-contact-name');
             if (input && input.getClientRects().length && !input.disabled) {
                 const setter = Object.getOwnPropertyDescriptor(
                     window.HTMLInputElement.prototype, 'value'
                 )?.set;
                 if (!setter) {
                     window.clearInterval(timer);
-                    console.error('DemandHub search: could not set the search input.');
+                    console.error('DemandHub search: could not set the new conversation contact field.');
                     return;
                 }
                 setter.call(input, searchTerm);
@@ -55,20 +55,15 @@
             }
 
             if (!openedSearch) {
-                const icon = document.querySelector('.lucide.lucide-search');
-                if (icon) {
-                    const button = icon.closest('button, [role="button"]');
-                    if (button) {
-                        button.click();
-                    } else {
-                        icon.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-                    }
+                const createButton = document.getElementById('mb-create-new-conversation');
+                if (createButton) {
+                    createButton.click();
                     openedSearch = true;
                 }
             }
             if (attempts >= 120) {
                 window.clearInterval(timer);
-                console.error('DemandHub search: timed out waiting for the inbox search field.');
+                console.error('DemandHub search: timed out waiting for the new conversation contact field.');
             }
         }, 250);
     }
