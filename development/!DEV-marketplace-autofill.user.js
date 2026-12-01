@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.24
+// @version      1.25
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -13,6 +13,7 @@
     'use strict';
 
     const panelId = 'dev-marketplace-autofill';
+    let panelUrl;
     const scraperHeaders = [
         'Status',
         'Listed On',
@@ -144,7 +145,7 @@
                         .map(row => row.map((cell, index) => {
                             const header = normalize(headers[index]);
                             const link = cell.querySelector('a[href]');
-                            return link && (header === 'listed on' || header === 'url')
+                            return link && ['listed on', 'mrkt', 'url'].includes(header)
                                 ? link.href
                                 : getCellText(cell);
                         }))
@@ -155,7 +156,7 @@
             if (dataRow) {
                 return [dataRow.map((cell, index) => {
                     const link = cell.querySelector('a[href]');
-                    return link && (index === 1 || index === 5)
+                    return link && (index === 1 || index === 2 || index === 5)
                         ? link.href
                         : getCellText(cell);
                 })];
@@ -230,11 +231,7 @@
             }
         }
 
-        const formattedPrice = price.toLocaleString('en-CA', {
-            minimumFractionDigits: Number.isInteger(price) ? 0 : 2,
-            maximumFractionDigits: 2
-        });
-        const priceLine = `Price: $${formattedPrice} plus tax and licensing.`;
+        const priceLine = `Price: $${formatMarketplacePrice(price)} plus tax and licensing.`;
         if (priceLines.length) return description.replace(recognizedPrice, priceLine);
         if (contact.test(description)) {
             return description.replace(contact, (match, lineBreak, heading) =>
@@ -242,6 +239,14 @@
             );
         }
         return `${description}\n\n${priceLine}`;
+    }
+
+    function formatMarketplacePrice(price) {
+        price = Number(price);
+        return price.toLocaleString('en-CA', {
+            minimumFractionDigits: Number.isInteger(price) ? 0 : 2,
+            maximumFractionDigits: 2
+        });
     }
 
     function getVehicleFromClipboard(text) {
@@ -305,6 +310,7 @@
             bodyStyle: (values['Body Style'] || '').trim(),
             mileage: values.Mileage.replace(/\D/g, ''),
             price: String(values.Price).replace(/[, $]/g, '').trim(),
+            marketplaceUrl: values.Mrkt.trim(),
             exteriorColor: values.Ext.trim(),
             interiorColor: /^other$/i.test(values.Int.trim())
                 ? 'Black'
@@ -314,6 +320,44 @@
             transmission: normalizeTransmission(values.Transmission),
             description: prepareMarketplaceDescription(values.Description, values.Stock, values.Price)
         };
+    }
+
+    function marketplaceListingId(value) {
+        let url;
+        try {
+            url = new URL(value);
+        } catch (error) {
+            return null;
+        }
+        if (url.protocol !== 'https:' ||
+            !['facebook.com', 'www.facebook.com', 'm.facebook.com'].includes(url.hostname) ||
+            url.port || url.username || url.password) return null;
+
+        const item = url.pathname.match(/^\/marketplace\/item\/(\d+)\/?$/);
+        if (item) {
+            const ids = url.searchParams.getAll('listing_id');
+            return ids.length === 0 || (ids.length === 1 && ids[0] === item[1])
+                ? item[1] : null;
+        }
+        if (/^\/marketplace\/edit\/?$/.test(url.pathname)) {
+            const ids = url.searchParams.getAll('listing_id');
+            if (ids.length === 1 && /^\d+$/.test(ids[0])) return ids[0];
+        }
+        return null;
+    }
+
+    function verifyMarketplaceListing(marketplaceUrl) {
+        const copiedId = marketplaceListingId(marketplaceUrl);
+        if (!copiedId) {
+            throw new Error('The copied row needs a valid Facebook Marketplace link in the Mrkt column. If Mrkt is a linked label, copy the row directly from the sheet.');
+        }
+        const currentId = marketplaceListingId(window.location.href);
+        if (!currentId) {
+            throw new Error('Cannot identify the open Facebook Marketplace listing. Open its item or edit URL before updating.');
+        }
+        if (currentId !== copiedId) {
+            throw new Error('The copied row does not match the open Facebook Marketplace listing. No further fields were updated.');
+        }
     }
 
     function fieldLabel(element) {
@@ -440,13 +484,15 @@
             actualPrice === expectedPrice;
     }
 
-    async function fillField(element, value, exactOption, optionAliases = []) {
+    async function fillField(element, value, exactOption, optionAliases = [], verifyBeforeWrite = null) {
         element.scrollIntoView({ block: 'center', inline: 'nearest' });
+        if (verifyBeforeWrite) verifyBeforeWrite();
 
         if (element instanceof HTMLButtonElement ||
             element.getAttribute('role') === 'button') {
             element.click();
             await new Promise(resolve => window.setTimeout(resolve, 300));
+            if (verifyBeforeWrite) verifyBeforeWrite();
             const option = findOption(value, exactOption, element, optionAliases);
             if (!option) return false;
             option.click();
@@ -463,6 +509,7 @@
 
             for (let attempt = 0; attempt < 10; attempt++) {
                 await new Promise(resolve => window.setTimeout(resolve, 250));
+                if (verifyBeforeWrite) verifyBeforeWrite();
                 const option = findOption(value, exactOption, element, optionAliases);
                 if (option) {
                     option.click();
@@ -551,10 +598,12 @@
     async function updatePriceAndDescription(vehicle) {
         const failed = [];
         let filledCount = 0;
+        const verifyListing = () => verifyMarketplaceListing(vehicle.marketplaceUrl);
 
+        verifyListing();
         const priceField = findField('Price', ['price']);
         const filled = priceField &&
-            await fillField(priceField, vehicle.price, false);
+            await fillField(priceField, vehicle.price, false, [], verifyListing);
         const priceWasFormatted = priceField &&
             priceMatches(getValueElement(priceField)?.value || '', vehicle.price);
         if (!filled && !priceWasFormatted) {
@@ -563,20 +612,23 @@
             filledCount++;
         }
 
+        verifyListing();
         const descriptionField = findField('Description', ['description']);
         const descriptionFilled = descriptionField &&
-            await fillField(descriptionField, vehicle.description, false);
+            await fillField(descriptionField, vehicle.description, false, [], verifyListing);
         if (!descriptionFilled) {
             failed.push('Description');
         } else {
             filledCount++;
         }
 
+        verifyListing();
         return { filledCount, failed };
     }
 
     function createPanel() {
         if (document.getElementById(panelId)) return;
+        panelUrl = window.location.href;
 
         const panel = document.createElement('section');
         panel.id = panelId;
@@ -607,7 +659,8 @@
         updatePriceButton.style.cssText =
             'padding:10px 16px;border:0;border-radius:6px;' +
             'background:#34a853;color:#fff;font:bold 14px Arial,sans-serif;' +
-            'cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);';
+            'cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);' +
+            'max-width:100%;overflow-wrap:anywhere;';
         
         let clipboardContents = null;
         
@@ -653,6 +706,7 @@
 
         updatePriceButton.addEventListener('click', async () => {
             updatePriceButton.disabled = true;
+            updatePriceButton.textContent = 'Update price & desc';
             try {
                 status.textContent = 'Reading clipboard...';
                 const clipboardData = await readClipboard();
@@ -662,11 +716,21 @@
                 }
 
                 const vehicle = getVehicleFromClipboard(clipboardData);
+                verifyMarketplaceListing(vehicle.marketplaceUrl);
                 status.textContent = 'Updating price and generating new description...';
                 const { filledCount, failed } = await updatePriceAndDescription(vehicle);
-                status.textContent = failed.length
-                    ? `Updated ${filledCount} fields. Could not update: ${failed.join(', ')}.`
-                    : `Updated price and description. Review the listing before publishing.`;
+                verifyMarketplaceListing(vehicle.marketplaceUrl);
+                if (failed.length || filledCount !== 2) {
+                    status.textContent = failed.length
+                        ? `Updated ${filledCount} fields. Could not update: ${failed.join(', ')}.`
+                        : `Updated ${filledCount} fields; both price and description must be updated.`;
+                } else {
+                    const name = [vehicle.year, vehicle.exteriorColor, vehicle.make, vehicle.model]
+                        .filter(Boolean).join(' ');
+                    updatePriceButton.textContent =
+                        `${name} price updated to $${formatMarketplacePrice(vehicle.price)}`;
+                    status.textContent = 'Updated price and description. Review the listing before publishing.';
+                }
             } catch (error) {
                 console.error('Could not update price and description', error);
                 status.textContent = error instanceof DOMException &&
@@ -691,6 +755,9 @@
             /^\/marketplace\/(?:create\/vehicle|edit|item\/\d+)\/?$/.test(window.location.pathname);
         const panel = document.getElementById(panelId);
         if (isSupportedPage && !panel) {
+            createPanel();
+        } else if (isSupportedPage && panel && panelUrl !== window.location.href) {
+            panel.remove();
             createPanel();
         } else if (!isSupportedPage && panel) {
             panel.remove();

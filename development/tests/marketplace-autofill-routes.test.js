@@ -1,4 +1,4 @@
-// Version: 1.0.0
+// Version: 1.1.0
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -34,7 +34,11 @@ function start(pathname) {
         getElementById: id => elements.get(id) || null
     };
     const window = {
-        location: { pathname },
+        location: {
+            pathname,
+            search: '',
+            get href() { return `https://www.facebook.com${this.pathname}${this.search}`; }
+        },
         addEventListener: (event, listener) => { listeners[event] = listener; }
     };
     class MutationObserver {
@@ -70,6 +74,10 @@ assert.ok(page.panel(), 'Panel missing after navigation to an item');
 page.window.location.pathname = '/marketplace/edit/';
 page.mutate();
 assert.ok(page.panel(), 'Panel missing after navigation to edit');
+const editPanel = page.panel();
+page.window.location.search = '?listing_id=123';
+page.mutate();
+assert.notEqual(page.panel(), editPanel, 'Panel was not reset after changing listings');
 page.window.location.pathname = '/marketplace/you/selling';
 page.back();
 assert.equal(page.panel(), null, 'Panel remained after leaving supported routes');

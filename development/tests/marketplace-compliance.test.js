@@ -1,4 +1,4 @@
-// Version: 1.0.0
+// Version: 1.1.0
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -35,9 +35,11 @@ const document = {
 let clipboard = '';
 const context = {
     document,
+    window: { location: { href: 'https://www.facebook.com/marketplace/edit/?listing_id=123' } },
     navigator: { clipboard: { readText: async () => clipboard } },
     console: { error() {} },
-    DOMException
+    DOMException,
+    URL
 };
 vm.runInNewContext(source, context);
 const { getVehicleFromClipboard, scraperHeaders, createPanel, setFillHandlers } = context.testHooks;
@@ -48,6 +50,7 @@ function row(overrides = {}, includeHeaders = false, legacy = false) {
         Year: '2024',
         Make: 'Jeep',
         Model: 'Example',
+        Mrkt: 'https://www.facebook.com/marketplace/edit/?listing_id=123',
         Price: '$42,900',
         Description: 'Vehicle details\n.\nFor more information or to schedule a test drive, contact us at:\nAsk for Alex',
         'Listing ID': 'LIST-1',
@@ -107,7 +110,7 @@ async function testButtons() {
     const applied = [];
     setFillHandlers(
         async vehicle => { applied.push(['autofill', vehicle]); return { filledCount: 1, failed: [] }; },
-        async vehicle => { applied.push(['update', vehicle]); return { filledCount: 1, failed: [] }; }
+        async vehicle => { applied.push(['update', vehicle]); return { filledCount: 2, failed: [] }; }
     );
     clipboard = row({ Stock: 'R123' });
     createPanel();
