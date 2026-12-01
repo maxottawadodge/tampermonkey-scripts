@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV dsocket tools
 // @namespace    http://tampermonkey.net/
-// @version      4.18
+// @version      4.19
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @description  Auto-populate DealerSocket searches and add copy/contact tools
@@ -276,6 +276,7 @@
             'dealerSocketVinSearch',
             'dealerSocketVinCopy',
             'dealerSocketVinDecode',
+            'dealerSocketRowBreak',
             'dealerSocketPhoneLink',
             'dealerSocketPhoneCopy',
             'dealerSocketDemandHubSearch',
@@ -385,6 +386,15 @@
         let element = node.parentElement;
         for (let depth = 0; element && depth < 4; depth++, element = element.parentElement) {
             if (element.querySelector('div[name="stockNumber"]')) return true;
+        }
+        return false;
+    }
+
+    function isTruncated(node) {
+        const view = node.ownerDocument.defaultView;
+        let element = node.parentElement;
+        for (let depth = 0; element && depth < 3; depth++, element = element.parentElement) {
+            if (view.getComputedStyle(element).textOverflow === 'ellipsis') return true;
         }
         return false;
     }
@@ -512,6 +522,15 @@
             range.collapse(true);
             const doc = position.node.ownerDocument;
             if (!existingMarkers.has('dealerSocketPhoneLink')) {
+                // Truncated list rows (ellipsis) clip the buttons, so give them their own line.
+                if (!existingMarkers.has('dealerSocketRowBreak') && isTruncated(position.node)) {
+                    const rowBreak = doc.createElement('span');
+                    rowBreak.dataset.dealerSocketRowBreak = 'true';
+                    rowBreak.style.cssText = 'display:block;height:0;';
+                    range.insertNode(rowBreak);
+                    range.setStartAfter(rowBreak);
+                    range.collapse(true);
+                }
                 const phoneLink = createPhoneLink(doc, phone);
                 range.insertNode(phoneLink);
                 range.setStartAfter(phoneLink);
