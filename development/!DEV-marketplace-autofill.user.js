@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.37
+// @version      1.38
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -597,43 +597,70 @@
 
     async function extractCurrentPriceFromPage() {
         // Try to find the current price displayed on the marketplace page
-        // This might be in a preview, summary, or display area
         
-        console.log('Extracting current price from page display...');
+        console.log('=== Extracting current price from page display ===');
         
-        // Look for price in common locations
-        const selectors = [
-            '[aria-label*="price" i]',
-            '[aria-label*="Price" i]',
-            '[title*="price" i]',
-            '[title*="Price" i]',
-            'div:has(> span:contains("$"))',
-            'span:contains("$")'
-        ];
+        // Search ALL elements on the page
+        const allElements = document.querySelectorAll('*');
+        console.log('Scanning', allElements.length, 'elements for price...');
         
-        // Search for elements displaying prices
-        const priceElements = document.querySelectorAll('span, div, p, button, [role="button"]');
+        let foundPrices = [];
         
-        for (const elem of priceElements) {
+        for (const elem of allElements) {
             const text = (elem.textContent || '').trim();
             const ariaLabel = elem.getAttribute('aria-label') || '';
             const title = elem.getAttribute('title') || '';
+            const dataPrice = elem.getAttribute('data-price') || '';
             
-            // Look for price patterns
-            const combined = text + ' ' + ariaLabel + ' ' + title;
+            const combined = text + ' | ' + ariaLabel + ' | ' + title + ' | ' + dataPrice;
             
-            // Match patterns like "$31,688", "Price $31,688", etc
-            if (combined.match(/\$[\d,]+(?:\.\d{2})?|\d{3,}(?:,\d{3})*(?:\.\d{2})?/)) {
-                // Extract just the price number
-                const match = combined.match(/\$?([\d,]+(?:\.\d{2})?)/);
-                if (match && text.length < 100) { // avoid huge text blocks
-                    const priceStr = match[1] || match[0];
-                    console.log('Found price on page:', priceStr, 'in element:', elem.tagName, 'text:', text.substring(0, 50));
-                    return priceStr;
+            // Look for price patterns: $31,688 or 31688 or similar
+            const priceMatch = combined.match(/\$?\d{2,}(?:[,.]\d{3})*(?:[.,]\d{2})?|\$[\d,]+/);
+            
+            if (priceMatch) {
+                // Extract just the numeric part
+                const numMatch = priceMatch[0].match(/\d+(?:[,]\d+)*(?:[.]\d+)?/);
+                if (numMatch) {
+                    const priceStr = numMatch[0];
+                    
+                    // Skip if element is too large (avoid capturing whole page text)
+                    if (text.length < 150 && text.length > 0) {
+                        // Log it for debugging
+                        console.log('Found price candidate:', priceStr, '| elem:', elem.tagName, '| text:', text.substring(0, 60));
+                        foundPrices.push({
+                            price: priceStr,
+                            elem: elem,
+                            text: text,
+                            source: 'text'
+                        });
+                    }
+                    
+                    // Also check aria-label directly
+                    if (ariaLabel.match(/\d+/)) {
+                        const ariaPrice = ariaLabel.match(/\$?[\d,]+/)?.[0];
+                        if (ariaPrice) {
+                            console.log('Found price in aria-label:', ariaPrice);
+                            foundPrices.push({
+                                price: ariaPrice,
+                                elem: elem,
+                                text: ariaLabel,
+                                source: 'aria-label'
+                            });
+                        }
+                    }
                 }
             }
         }
         
+        console.log('Total price candidates found:', foundPrices.length);
+        
+        // Return the first price found (most likely to be current price)
+        if (foundPrices.length > 0) {
+            console.log('Returning price:', foundPrices[0].price);
+            return foundPrices[0].price;
+        }
+        
+        console.log('No price found on page');
         return '';
     }
 
