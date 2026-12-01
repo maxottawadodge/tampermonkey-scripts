@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.28
+// @version      1.29
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -602,10 +602,11 @@
 
         verifyListing();
         const priceField = findField('Price', ['price']);
+        const oldPrice = priceField ? (getValueElement(priceField)?.value || '') : '';
         const filled = priceField &&
             await fillField(priceField, vehicle.price, false, [], verifyListing);
         const priceWasFormatted = priceField &&
-            priceMatches(getValueElement(priceField)?.value || '', vehicle.price);
+            priceMatches(oldPrice, vehicle.price);
         if (!filled && !priceWasFormatted) {
             failed.push('Price');
         } else {
