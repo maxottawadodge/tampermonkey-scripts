@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name         !DEV dhub tools
 // @namespace    http://tampermonkey.net/
-// @version      1.17
+// @version      1.18
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dhub-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dhub-tools.user.js
 // @description  Add copy-name, DealerSocket search, and click-to-call tools in DemandHub
 // @match        https://app.demandhub.co/*
+// @run-at       document-start
 // @grant        none
 // ==/UserScript==
 
@@ -20,6 +21,57 @@
     const skippedPhoneElements =
         'a, button, input, select, textarea, script, style, noscript, option, iframe, ' +
         '[contenteditable]:not([contenteditable="false"]), [role="textbox"]';
+
+    function startInboxSearch() {
+        if (!/^\/inbox\/?$/.test(window.location.pathname)) return;
+        const searchTerm = new URLSearchParams(window.location.search).get('dhsearch');
+        if (!searchTerm) return;
+
+        let openedSearch = false;
+        let attempts = 0;
+        const timer = window.setInterval(() => {
+            attempts++;
+            const input = document.querySelector('input.mb-list-search-input');
+            if (input && input.getClientRects().length && !input.disabled) {
+                const setter = Object.getOwnPropertyDescriptor(
+                    window.HTMLInputElement.prototype, 'value'
+                )?.set;
+                if (!setter) {
+                    window.clearInterval(timer);
+                    console.error('DemandHub search: could not set the search input.');
+                    return;
+                }
+                setter.call(input, searchTerm);
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                window.clearInterval(timer);
+
+                const url = new URL(window.location.href);
+                if (url.searchParams.get('dhsearch') === searchTerm) {
+                    url.searchParams.delete('dhsearch');
+                    window.history.replaceState(window.history.state, '', url.href);
+                }
+                return;
+            }
+
+            if (!openedSearch) {
+                const icon = document.querySelector('.lucide.lucide-search');
+                if (icon) {
+                    const button = icon.closest('button, [role="button"]');
+                    if (button) {
+                        button.click();
+                    } else {
+                        icon.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+                    }
+                    openedSearch = true;
+                }
+            }
+            if (attempts >= 120) {
+                window.clearInterval(timer);
+                console.error('DemandHub search: timed out waiting for the inbox search field.');
+            }
+        }, 250);
+    }
 
     function createSearchLink(phone) {
         const link = document.createElement('a');
@@ -229,4 +281,5 @@
     } else {
         document.addEventListener('DOMContentLoaded', startObserving, { once: true });
     }
+    startInboxSearch();
 })();

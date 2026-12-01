@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV dsocket tools
 // @namespace    http://tampermonkey.net/
-// @version      4.10
+// @version      4.11
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @description  Auto-populate DealerSocket searches and add copy/contact tools
@@ -114,6 +114,22 @@
         );
         icon.appendChild(handset);
         link.appendChild(icon);
+        return link;
+    }
+
+    function createDemandHubLink(doc, phone) {
+        const link = doc.createElement('a');
+        link.dataset.dealerSocketDemandHubSearch = 'true';
+        link.href = 'https://app.demandhub.co/inbox?dhsearch=' + encodeURIComponent(phone);
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.title = 'Search in DemandHub';
+        link.setAttribute('aria-label', 'Search in DemandHub');
+        link.style.cssText =
+            'display:inline-flex;align-items:center;margin-left:5px;padding:2px 5px;' +
+            'background:#287397;color:#fff;border-radius:4px;' +
+            'font-weight:600;text-decoration:none;vertical-align:middle;';
+        link.textContent = 'DHUB';
         return link;
     }
 
@@ -250,6 +266,7 @@
             control.dataset.dealerSocketVinSearch === 'true' ||
             control.dataset.dealerSocketStockSearch === 'true' ||
             control.dataset.dealerSocketPhoneLink === 'true' ||
+            control.dataset.dealerSocketDemandHubSearch === 'true' ||
             control.dataset.dealerSocketMapsLink === 'true') {
             event.stopImmediatePropagation();
         }
@@ -264,6 +281,7 @@
             'dealerSocketVinDecode',
             'dealerSocketPhoneLink',
             'dealerSocketPhoneCopy',
+            'dealerSocketDemandHubSearch',
             'dealerSocketEmailCopy',
             'dealerSocketNameCopy',
             'dealerSocketMapsLink',
@@ -481,12 +499,14 @@
             const digits = phone.replace(/\D/g, '');
             if (digits.length < 7 || digits.length > 15) continue;
 
-            const end = match.index + match[1].length + phone.length;
-            matches.push({ phone, end });
+            const start = match.index + match[1].length;
+            const end = start + phone.length;
+            const isMobile = /(?:^|[^a-z])(?:m|mobile)\s*:\s*$/i.test(text.slice(0, start));
+            matches.push({ phone, end, isMobile });
         }
 
         for (let i = matches.length - 1; i >= 0; i--) {
-            const { phone, end } = matches[i];
+            const { phone, end, isMobile } = matches[i];
             const position = positions.find(item => end <= item.end && end > item.start);
             if (!position) continue;
             const existing = getFollowingControls(position.node);
@@ -508,9 +528,24 @@
                 range.collapse(true);
             }
             if (!existingMarkers.has('dealerSocketPhoneCopy')) {
-                range.insertNode(createCopyButton(
+                const copyButton = createCopyButton(
                     doc, phone, 'phone number', 'dealerSocketPhoneCopy'
-                ));
+                );
+                range.insertNode(copyButton);
+                range.setStartAfter(copyButton);
+                range.collapse(true);
+            }
+            const demandHubLink = existing.find(control =>
+                control.dataset.dealerSocketDemandHubSearch === 'true'
+            );
+            if (isMobile) {
+                if (demandHubLink) {
+                    demandHubLink.href = 'https://app.demandhub.co/inbox?dhsearch=' + encodeURIComponent(phone);
+                } else {
+                    range.insertNode(createDemandHubLink(doc, phone));
+                }
+            } else if (demandHubLink) {
+                demandHubLink.remove();
             }
         }
     }
