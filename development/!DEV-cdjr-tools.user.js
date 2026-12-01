@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV cdjr tools
 // @namespace    http://tampermonkey.net/
-// @version      5.23
+// @version      5.24
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-cdjr-tools.user.js
 // @description  Inventory search, VIN decode, window sticker, and copy tools
@@ -59,7 +59,12 @@
             }
             #ocdj-search-button,
             #ocdj-search-filters summary {
-                padding: 5px 8px;
+                padding: 3px;
+                border: 0;
+                border-radius: 4px;
+                background: #2d6cdf;
+                color: #fff;
+                font: 8px Verdana, sans-serif;
                 cursor: pointer;
                 white-space: nowrap;
             }
@@ -115,14 +120,12 @@
                     display: inline-flex;
                     align-items: center;
                     justify-content: center;
-                    width: 32px;
-                    height: 32px;
-                    padding: 0;
+                    padding: 3px;
                     border: 0;
-                    border-radius: 5px;
+                    border-radius: 4px;
                     background: #2d6cdf;
                     color: #fff;
-                    font-size: 19px;
+                    font: 8px Verdana, sans-serif;
                     cursor: pointer;
                 }
                 #ocdj-search-container.mobile-collapsed {
@@ -136,8 +139,6 @@
                 }
                 #ocdj-search-container.mobile-collapsed #ocdj-search-mobile-toggle {
                     position: static;
-                    width: 38px;
-                    height: 34px;
                 }
                 #ocdj-search-filter-options {
                     flex-wrap: wrap;
@@ -159,7 +160,7 @@
         const mobileToggle = document.createElement('button');
         mobileToggle.id = 'ocdj-search-mobile-toggle';
         mobileToggle.type = 'button';
-        mobileToggle.textContent = mobileCollapsed ? '⌕' : '×';
+        mobileToggle.textContent = mobileCollapsed ? 'SEARCH' : 'CLOSE';
         mobileToggle.title = mobileCollapsed
             ? 'Expand inventory search'
             : 'Collapse inventory search';
@@ -501,7 +502,7 @@ ${rows.map(row => `
         }
     }
 
-    function makeMiniButton(text, color, clickHandler) {
+    function makeMiniButton(text, clickHandler) {
 
         const button = document.createElement('button');
 
@@ -512,15 +513,14 @@ ${rows.map(row => `
         }
 
         button.style.cssText = `
-            background:${color};
+            background:#2d6cdf;
             color:#fff;
             border:none;
             border-radius:4px;
-            padding:1px 3px;
-            min-height:24px;
-            font-family: verdana;
+            padding:3px;
+            font-family:Verdana,sans-serif;
             line-height:1;
-            font-size:8pt;
+            font-size:8px;
             font-weight:normal;
             text-transform:uppercase;
             cursor:pointer;
@@ -586,7 +586,6 @@ ${rows.map(row => `
                 toolbar.appendChild(
                     makeMiniButton(
                         'Sticker',
-                        '#c64545',
                         () => window.open(
                             `https://www.chrysler.com/hostd/windowsticker/getWindowStickerPdf.do?vin=${vin}`,
                             '_blank'
@@ -598,7 +597,6 @@ ${rows.map(row => `
             toolbar.appendChild(
                 makeMiniButton(
                     'Decode',
-                    '#2d6cdf',
                     () => decodeVIN(vin)
                 )
             );
@@ -606,7 +604,6 @@ ${rows.map(row => `
             toolbar.appendChild(
                 makeMiniButton(
                     'VIN',
-                    '#2f8f5b',
                     function () {
                         copyVIN(vin, this);
                     }
@@ -617,7 +614,6 @@ ${rows.map(row => `
                 toolbar.appendChild(
                     makeMiniButton(
                         'Stock',
-                        '#8a5a2b',
                         function () {
                             copyValue(stockNumber, this, 'stock number');
                         }
@@ -637,7 +633,6 @@ ${rows.map(row => `
 
     function createFloatingButton(
         text,
-        color,
         top,
         clickHandler
     ) {
@@ -655,13 +650,13 @@ ${rows.map(row => `
             top:${top}px;
             right:15px;
             z-index:999999;
-            background:${color};
-            color:white;
+            background:#2d6cdf;
+            color:#fff;
             border:none;
-            border-radius:5px;
-            padding:1px 3px;
+            border-radius:4px;
+            padding:3px;
             font-family:Verdana,sans-serif;
-            font-size:8pt;
+            font-size:8px;
             font-weight:normal;
             text-transform:uppercase;
             cursor:pointer;
@@ -738,7 +733,6 @@ ${rows.map(row => `
     if (isCDJR(vin)) {
         createFloatingButton(
             'Window Sticker',
-            '#c64545',
             top,
             () => window.open(
                 `https://www.chrysler.com/hostd/windowsticker/getWindowStickerPdf.do?vin=${vin}`,
@@ -750,7 +744,6 @@ ${rows.map(row => `
 
     createFloatingButton(
         'VIN Decode',
-        '#2d6cdf',
         top,
         () => decodeVIN(vin)
     );
@@ -759,7 +752,6 @@ ${rows.map(row => `
     let copyBtn;
     copyBtn = createFloatingButton(
         'VIN',
-        '#2f8f5b',
         top,
         () => copyVIN(vin, copyBtn)
     );
@@ -768,7 +760,6 @@ ${rows.map(row => `
         top += 35;
         createFloatingButton(
             'Stock',
-            '#8a5a2b',
             top,
             function () {
                 copyValue(stockNumber, this, 'stock number');

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Marketplace Autofill
 // @namespace    http://tampermonkey.net/
-// @version      1.39
+// @version      1.40
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-marketplace-autofill.user.js
 // @description  Autofill Facebook Marketplace vehicle listings from copied spreadsheet rows
@@ -649,17 +649,15 @@
         button.type = 'button';
         button.textContent = 'Autofill';
         button.style.cssText =
-            'padding:10px 16px;border:0;border-radius:6px;' +
-            'background:#1877f2;color:#fff;font:bold 14px Arial,sans-serif;' +
-            'cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);';
+            'padding:3px;border:0;border-radius:3px;background:#2d6cdf;color:#fff;' +
+            'font:normal 8px Verdana,sans-serif;line-height:1;text-transform:uppercase;cursor:pointer;';
 
         const updatePriceButton = document.createElement('button');
         updatePriceButton.type = 'button';
         updatePriceButton.textContent = 'Update price & desc';
         updatePriceButton.style.cssText =
-            'padding:10px 16px;border:0;border-radius:6px;' +
-            'background:#34a853;color:#fff;font:bold 14px Arial,sans-serif;' +
-            'cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);' +
+            'padding:3px;border:0;border-radius:3px;background:#2d6cdf;color:#fff;' +
+            'font:normal 8px Verdana,sans-serif;line-height:1;text-transform:uppercase;cursor:pointer;' +
             'max-width:100%;overflow-wrap:anywhere;';
 
         let clipboardContents = null;

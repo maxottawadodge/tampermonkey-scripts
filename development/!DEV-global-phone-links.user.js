@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV global phone links
 // @namespace    http://tampermonkey.net/
-// @version      1.11
+// @version      1.12
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-global-phone-links.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-global-phone-links.user.js
 // @description  Add click-to-call links and inline VIN actions
@@ -21,6 +21,10 @@
     const skippedElements =
         'a, button, input, select, textarea, script, style, noscript, option, iframe, [contenteditable]:not([contenteditable="false"]), [role="textbox"]';
     const processedTextNodes = new WeakSet();
+    const buttonStyle =
+        'display:inline-block;padding:3px;border:0;border-radius:3px;background:#2d6cdf;' +
+        'color:#fff;font:normal 8px Verdana,sans-serif;line-height:1;text-transform:uppercase;' +
+        'text-decoration:none;vertical-align:middle;cursor:pointer;white-space:nowrap;';
     const vinPattern = /\b[A-HJ-NPR-Z0-9]{17}\b/g;
     const cdjrWmis = new Set([
         '1C3', '1C4', '1C6', '2C3', '2C4', '2C7', '3C3', '3C4', '3C6',
@@ -66,24 +70,8 @@
         link.title = `Call ${phone}`;
         link.setAttribute('aria-label', `Call ${phone}`);
         link.dataset.globalPhoneLink = 'true';
-        link.style.cssText =
-            'display:inline-flex;align-items:center;margin-left:4px;' +
-            'vertical-align:middle;text-decoration:none;';
-
-        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        icon.setAttribute('viewBox', '0 0 24 24');
-        icon.setAttribute('width', '16');
-        icon.setAttribute('height', '16');
-        icon.setAttribute('fill', 'currentColor');
-        icon.setAttribute('aria-hidden', 'true');
-
-        const handset = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        handset.setAttribute(
-            'd',
-            'M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.56 3.58.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.56 3.58a1 1 0 0 1-.25 1.01z'
-        );
-        icon.appendChild(handset);
-        link.appendChild(icon);
+        link.textContent = 'CALL';
+        link.style.cssText = `${buttonStyle}margin-left:4px;`;
         return link;
     }
 
@@ -110,30 +98,12 @@
             link.title = `Search inventory for VIN ${vin}`;
             link.dataset.globalVinSearch = 'true';
 
-            const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            icon.setAttribute('viewBox', '0 0 24 24');
-            icon.setAttribute('width', '12');
-            icon.setAttribute('height', '12');
-            icon.setAttribute('fill', 'none');
-            icon.setAttribute('stroke', 'currentColor');
-            icon.setAttribute('stroke-width', '2');
-            icon.setAttribute('aria-hidden', 'true');
-            const globe = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            globe.setAttribute(
-                'd',
-                'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zm0 0c2.5-2.7 3.5-5.9 3.5-10S14.5 4.7 12 2m0 20c-2.5-2.7-3.5-5.9-3.5-10S9.5 4.7 12 2M2 12h20M4.9 5.5h14.2M4.9 18.5h14.2'
-            );
-            icon.appendChild(globe);
-            link.appendChild(icon);
+            link.textContent = 'SITE';
         }
 
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
-        link.style.cssText =
-            'display:inline-block;margin-left:4px;padding:1px 3px;' +
-            `background:${sticker ? '#c64545' : '#2d6cdf'};color:#fff;` +
-            'border-radius:3px;font-size:9px;line-height:1.2;' +
-            'text-decoration:none;vertical-align:middle;';
+        link.style.cssText = `${buttonStyle}margin-left:4px;`;
         return link;
     }
 
@@ -144,25 +114,8 @@
         button.setAttribute('aria-label', 'Copy VIN');
         button.dataset.globalVinCopy = 'true';
         button.dataset.copyValue = vin;
-        button.style.cssText =
-            'display:inline-flex;align-items:center;margin-left:3px;padding:1px 2px;' +
-            'border:0;background:transparent;color:#2d6cdf;cursor:pointer;' +
-            'vertical-align:middle;line-height:1;';
-
-        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        icon.setAttribute('viewBox', '0 0 24 24');
-        icon.setAttribute('width', '12');
-        icon.setAttribute('height', '12');
-        icon.setAttribute('fill', 'none');
-        icon.setAttribute('stroke', 'currentColor');
-        icon.setAttribute('stroke-width', '2');
-        icon.setAttribute('stroke-linecap', 'round');
-        icon.setAttribute('stroke-linejoin', 'round');
-        icon.setAttribute('aria-hidden', 'true');
-        const outline = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        outline.setAttribute('d', 'M8 8V4h12v12h-4M4 8h12v12H4z');
-        icon.appendChild(outline);
-        button.appendChild(icon);
+        button.textContent = 'COPY';
+        button.style.cssText = `${buttonStyle}margin-left:3px;`;
 
         button.addEventListener('click', async event => {
             event.preventDefault();
@@ -183,7 +136,7 @@
                 button.title = 'Copied VIN';
                 setTimeout(() => {
                     if (button.isConnected) {
-                        button.replaceChildren(icon);
+                        button.textContent = 'COPY';
                         button.title = 'Copy VIN';
                     }
                 }, 1000);
@@ -232,10 +185,7 @@
         button.dataset.vin = vin;
         button.textContent = 'Compare';
         button.title = `Find comparable listings for ${vin}`;
-        button.style.cssText =
-            'display:inline-block;margin-left:4px;padding:1px 3px;border:0;' +
-            'border-radius:3px;background:#2d6cdf;color:#fff;font-size:9px;' +
-            'line-height:1.2;vertical-align:middle;cursor:pointer;';
+        button.style.cssText = `${buttonStyle}margin-left:4px;`;
         button.addEventListener('click', event => {
             event.preventDefault();
             event.stopPropagation();
@@ -329,6 +279,7 @@
             const submit = doc.createElement('button');
             submit.type = 'submit';
             submit.textContent = 'Search AutoTrader';
+            submit.style.cssText = buttonStyle;
             form.appendChild(submit);
             form.addEventListener('submit', event => {
                 event.preventDefault();
@@ -557,11 +508,7 @@
         }
         const button = createVinComparablesButton(vin);
         button.dataset.globalCardComps = 'true';
-        button.style.cssText =
-            'background:#c64545;color:#fff;border:0;border-radius:4px;' +
-            'padding:1px 3px;min-height:24px;font-family:Verdana,sans-serif;' +
-            'line-height:1;font-size:8pt;font-weight:normal;text-transform:uppercase;' +
-            'cursor:pointer;white-space:nowrap;';
+        button.style.cssText = buttonStyle;
         toolbar.appendChild(button);
     }
 
@@ -598,10 +545,7 @@
             button.dataset.globalDetailComps = 'true';
             button.textContent = 'Compare';
             button.style.cssText =
-                'position:fixed;top:240px;right:15px;z-index:999999;' +
-                'background:#c64545;color:white;border:0;border-radius:5px;' +
-                'padding:1px 3px;font-family:Verdana,sans-serif;font-size:8pt;' +
-                'font-weight:normal;text-transform:uppercase;cursor:pointer;opacity:.85;';
+                `${buttonStyle}position:fixed;top:240px;right:15px;z-index:999999;opacity:.85;`;
             document.body.appendChild(button);
         }
         if (button.dataset.vin !== vin) button.dataset.vin = vin;

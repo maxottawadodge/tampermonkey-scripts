@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV dhub tools
 // @namespace    http://tampermonkey.net/
-// @version      1.19
+// @version      1.20
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dhub-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dhub-tools.user.js
 // @description  Add copy-name, DealerSocket search, and click-to-call tools in DemandHub
@@ -15,7 +15,10 @@
 
     const phoneRegex =
         /(^|[^\d])(\+\d{1,3}[ .-]?(?:\(\d{3}\)|\d{3})[-.\s]?\d{3}[-.\s]?\d{4}|(?:\(\d{3}\)|\d{3})[-.\s]?\d{3}[-.\s]?\d{4})(?!\d)/;
-    const searchColor = '#287397';
+    const buttonStyle =
+        'display:inline-block;padding:3px;border:0;border-radius:3px;background:#2d6cdf;' +
+        'color:#fff;font:normal 8px Verdana,sans-serif;line-height:1;text-transform:uppercase;' +
+        'text-decoration:none;vertical-align:middle;cursor:pointer;white-space:nowrap;';
     const nameElementId = 'mb-edit-contact-name-text';
     const processedPhoneTextNodes = new WeakSet();
     const skippedPhoneElements =
@@ -78,10 +81,7 @@
         link.rel = 'noopener noreferrer';
         link.title = 'Search in DealerSocket';
         link.setAttribute('aria-label', 'Search in DealerSocket');
-        link.style.cssText =
-            `display:inline-flex;align-items:center;margin-left:5px;padding:2px 5px;` +
-            `background:${searchColor};color:#fff;border-radius:4px;` +
-            'font-weight:600;text-decoration:none;vertical-align:middle;';
+        link.style.cssText = `${buttonStyle}margin-left:5px;`;
         link.textContent = 'DSOCKET';
         return link;
     }
@@ -92,24 +92,8 @@
         link.href = `tel:${phone.startsWith('+') ? '+' : ''}${digits}`;
         link.title = `Call ${phone}`;
         link.setAttribute('aria-label', `Call ${phone}`);
-        link.style.cssText =
-            'display:inline-flex;align-items:center;margin-left:4px;' +
-            'vertical-align:middle;text-decoration:none;';
-
-        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        icon.setAttribute('viewBox', '0 0 24 24');
-        icon.setAttribute('width', '16');
-        icon.setAttribute('height', '16');
-        icon.setAttribute('fill', 'currentColor');
-        icon.setAttribute('aria-hidden', 'true');
-
-        const handset = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        handset.setAttribute(
-            'd',
-            'M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.56 3.58.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.56 3.58a1 1 0 0 1-.25 1.01z'
-        );
-        icon.appendChild(handset);
-        link.appendChild(icon);
+        link.textContent = 'CALL';
+        link.style.cssText = `${buttonStyle}margin-left:4px;`;
         return link;
     }
 
@@ -118,34 +102,17 @@
         button.type = 'button';
         button.title = `Copy ${label}`;
         button.setAttribute('aria-label', `Copy ${label}`);
-        button.style.cssText =
-            'display:inline-flex;align-items:center;margin-left:3px;padding:1px 2px;' +
-            'border:0;background:transparent;color:#2d6cdf;cursor:pointer;' +
-            'vertical-align:middle;line-height:1;';
-        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        icon.setAttribute('viewBox', '0 0 24 24');
-        icon.setAttribute('width', '12');
-        icon.setAttribute('height', '12');
-        icon.setAttribute('fill', 'none');
-        icon.setAttribute('stroke', 'currentColor');
-        icon.setAttribute('stroke-width', '2');
-        icon.setAttribute('stroke-linecap', 'round');
-        icon.setAttribute('stroke-linejoin', 'round');
-        icon.setAttribute('aria-hidden', 'true');
-        const outline = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        outline.setAttribute('d', 'M8 8V4h12v12h-4M4 8h12v12H4z');
-        icon.appendChild(outline);
-        button.appendChild(icon);
-
+        button.textContent = 'COPY';
+        button.style.cssText = `${buttonStyle}margin-left:3px;`;
         button.addEventListener('click', async event => {
             event.stopPropagation();
             try {
                 await navigator.clipboard.writeText(button.dataset.copyValue);
-                button.replaceChildren(document.createTextNode('✓'));
+                button.textContent = '✓';
                 button.title = `Copied ${label}`;
                 window.setTimeout(() => {
                     if (button.isConnected) {
-                        button.replaceChildren(icon);
+                        button.textContent = 'COPY';
                         button.title = `Copy ${label}`;
                     }
                 }, 1000);
