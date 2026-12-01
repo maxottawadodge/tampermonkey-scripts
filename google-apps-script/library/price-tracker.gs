@@ -1,4 +1,4 @@
-// Version: 1.9.2
+// Version: 1.9.3
 const PRICE_TRACKER_CONFIG = Object.freeze({
     historySheetName: 'Price History',
     trackerSheetIdProperty: 'PRICE_TRACKER_SHEET_ID',
@@ -150,7 +150,7 @@ function showCopyTrackerRow() {
         rowNumber,
         identityKey: row.identityKey,
         identityValue: row.identityValue,
-        copiedText: ''
+        copiedText: formatCopyTrackerRow_(row)
     }, 560, 300, 'Copy vehicle row');
 }
 
@@ -173,6 +173,10 @@ function getCopyTrackerRow(reference) {
     if (row.identityKey !== reference.identityKey || row.identityValue !== reference.identityValue) {
         throw new Error('The selected row changed. Close this dialog and select the vehicle again.');
     }
+    return formatCopyTrackerRow_(row);
+}
+
+function formatCopyTrackerRow_(row) {
     row.values[row.descriptionColumn - 1] = makeCopyDescription_(row.description, row.price);
     return row.values.map(value => {
         const text = String(value).replace(/"/g, '""');

@@ -1,4 +1,4 @@
-// Version: 1.0.2
+// Version: 1.0.3
 load('google-apps-script/library/shared-entry.gs');
 load('google-apps-script/library/price-tracker.gs');
 load('google-apps-script/library/inventory-scraper.gs');
@@ -93,7 +93,10 @@ assert(dialog.width === 560 && dialog.height === 300, 'Copy dialog is not usable
 assert(reference.sheetId === 7 && reference.rowNumber === 2 &&
     reference.identityKey === 'listingId' && reference.identityValue === 'LIST-1',
     'Copy dialog did not receive the selected row identity');
-assert(reference.copiedText === '', 'Copy dialog should request the current row on click');
+const initialCopy = parseTsv(reference.copiedText);
+assert(initialCopy.length === headers.length &&
+    initialCopy[headers.indexOf('Description')].includes('Price: $40,000 plus tax and licensing.'),
+    'Copy dialog did not receive the current row with its price disclosure');
 values[headers.indexOf('Price')] = '$42,900';
 const originalDescription = values[headers.indexOf('Description')];
 const copiedText = invoke('getCopyTrackerRow', context, [reference]);

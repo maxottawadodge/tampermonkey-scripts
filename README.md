@@ -107,9 +107,10 @@ editors; editing one copy does not update the others.
    does not replace an existing description or formula, and only updates the
    Description cell.
 8. Select one vehicle row and choose **Price Tracker > Copy selected vehicle
-   row**, then **Copy row**. The copied tab-separated row includes a price
+   row**. The dialog attempts to copy the row automatically and closes ten
+   seconds after success. The copied tab-separated row includes a price
    disclosure in its description; the sheet itself is unchanged. The price is
-   read from the sheet when you click **Copy row**, not fetched live from the
+   read from the sheet when you choose the menu item, not fetched live from the
    dealer. Run a price scan first if needed. A valid price, description, and
    salesperson settings are required. If the browser blocks clipboard access,
    press Command+C or Ctrl+C to copy the selected text shown in the dialog.

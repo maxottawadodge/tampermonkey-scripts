@@ -1,115 +1,93 @@
-// Version: 1.1.0
+// Version: 1.2.0
 function assert(condition, message) {
     if (!condition) throw new Error(message);
 }
 
-function setupDialog(mode) {
-    let currentMode = mode;
-    const elements = {};
-    for (const id of ['copy-button', 'copy-text', 'status', 'sheet-id', 'row-number',
-        'identity-key', 'identity-value', 'copied-text', 'close-button']) {
-        elements[id] = {
-            value: '',
-            hidden: false,
-            disabled: false,
-            textContent: '',
-            listeners: {},
-            addEventListener(type, handler) { this.listeners[type] = handler; },
-            fire(type) { return this.listeners[type](); },
-            focus() {},
+function setupDialog(mode, text = 'current row\tcurrent price\n"quoted"') {
+    const elements = {
+        'copy-text': {
+            value: text,
+            hidden: true,
+            focus() { this.focused = true; },
             select() { this.selected = true; }
-        };
-    }
-    elements['sheet-id'].value = '7';
-    elements['row-number'].value = '2';
-    elements['identity-key'].value = 'listingId';
-    elements['identity-value'].value = 'LIST-1';
-    elements['copied-text'].value = '';
-    let fetched = 0;
-    let reference;
+        },
+        status: { textContent: '' }
+    };
     let clipboardData;
     let closeCount = 0;
     let nextTimerId = 0;
     const timers = new Map();
-    const runner = {
-        withSuccessHandler(handler) { this.success = handler; return this; },
-        withFailureHandler(handler) { this.failure = handler; return this; },
-        getCopyTrackerRow(value) {
-            fetched++;
-            reference = value;
-            if (currentMode === 'server-error') this.failure(new Error('The selected row changed.'));
-            else this.success('current row\tcurrent price');
-        }
-    };
     globalThis.document = {
         getElementById: id => elements[id],
-        execCommand: () => currentMode === 'fallback-success'
+        execCommand: command => {
+            assert(command === 'copy', 'Unexpected browser command');
+            if (mode === 'command-error') throw new Error('Copy blocked');
+            if (mode === 'command-success') {
+                clipboardData = elements['copy-text'].value;
+                return true;
+            }
+            return false;
+        }
     };
-    globalThis.google = { script: { run: runner, host: { close() { closeCount++; } } } };
+    globalThis.google = { script: { host: { close() { closeCount++; } } } };
     globalThis.window = {
-        setTimeout(callback, delay) {
+        setInterval(callback, delay) {
             const id = ++nextTimerId;
             timers.set(id, { callback, delay });
             return id;
         },
-        clearTimeout(id) { timers.delete(id); }
+        clearInterval(id) { timers.delete(id); }
     };
     globalThis.console = { warn() {} };
-    globalThis.Blob = class { constructor(parts) { this.text = parts[0]; } };
-    globalThis.ClipboardItem = class { constructor(data) { this.data = data; } };
-    globalThis.navigator = mode === 'clipboard'
-        ? { clipboard: { write: async items => { clipboardData = (await items[0].data['text/plain']).text; } } }
+    globalThis.navigator = mode === 'clipboard-success'
+        ? { clipboard: { writeText: async value => { clipboardData = value; } } }
         : mode === 'clipboard-blocked'
-            ? { clipboard: { write: async () => { throw new Error('Permission denied'); } } }
+            ? { clipboard: { writeText: async () => { throw new Error('Permission denied'); } } }
             : {};
     const html = readFile('google-apps-script/copy-tracker-row.html');
+    assert(!html.includes('id="copy-button"'), 'Dialog still requires a copy button');
+    assert(html.includes('><?= copiedText ?></textarea>'), 'Copied text is not rendered as textarea content');
     new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1])();
     return {
-        elements, timers, getFetched: () => fetched, getReference: () => reference,
-        getClipboard: () => clipboardData, getCloseCount: () => closeCount,
-        setMode: value => { currentMode = value; }
+        elements, timers,
+        getClipboard: () => clipboardData,
+        getCloseCount: () => closeCount,
+        tick() { [...timers.values()].forEach(timer => timer.callback()); }
     };
 }
 
 async function runTests() {
-    const automatic = setupDialog('clipboard');
-    assert(automatic.getFetched() === 0, 'Row was fetched before the copy click');
-    await automatic.elements['copy-button'].fire('click');
-    assert(automatic.getFetched() === 1 && automatic.getReference().rowNumber === 2, 'Copy did not request the selected row');
-    assert(automatic.getClipboard() === 'current row\tcurrent price', 'Automatic copy did not use the fetched row');
-    assert(automatic.elements.status.textContent.includes('Copied'), 'Automatic copy did not report success');
-    assert(automatic.timers.size === 1 && automatic.getCloseCount() === 0, 'Dialog closed before the delay');
-    const timer = [...automatic.timers.values()][0];
-    assert(timer.delay === 10000, 'Dialog did not wait 10 seconds');
-    timer.callback();
-    assert(automatic.getCloseCount() === 1, 'Dialog did not close after the delay');
+    const automatic = setupDialog('command-success');
+    assert(automatic.getClipboard() === 'current row\tcurrent price\n"quoted"', 'Dialog did not copy the full row automatically');
+    assert(automatic.elements['copy-text'].hidden, 'Copied text remained visible');
+    assert(automatic.elements.status.textContent.includes('10 seconds'), 'Countdown did not start at 10');
+    assert([...automatic.timers.values()][0].delay === 1000, 'Countdown interval is not one second');
+    automatic.tick();
+    assert(automatic.elements.status.textContent.includes('9 seconds'), 'Countdown did not advance to 9');
+    automatic.tick();
+    assert(automatic.elements.status.textContent.includes('8 seconds'), 'Countdown did not advance to 8');
+    for (let index = 0; index < 7; index++) automatic.tick();
+    assert(automatic.getCloseCount() === 0, 'Dialog closed before 10 seconds');
+    assert(automatic.elements.status.textContent.includes('1 second'), 'Countdown did not reach 1');
+    automatic.tick();
+    assert(automatic.getCloseCount() === 1 && automatic.timers.size === 0, 'Dialog did not close at 10 seconds');
 
-    const retried = setupDialog('clipboard');
-    await retried.elements['copy-button'].fire('click');
-    retried.setMode('server-error');
-    await retried.elements['copy-button'].fire('click');
-    assert(retried.timers.size === 0, 'Previous success timer remained after a failed retry');
+    const clipboard = setupDialog('clipboard-success');
+    await Promise.resolve();
+    assert(clipboard.getClipboard() === 'current row\tcurrent price\n"quoted"', 'Clipboard API fallback did not copy the row');
+    assert(clipboard.elements.status.textContent.includes('10 seconds'), 'Clipboard API success did not start the countdown');
 
-    const fallback = setupDialog('fallback');
-    await fallback.elements['copy-button'].fire('click');
-    assert(fallback.elements['copy-text'].selected, 'Fallback did not select the row text');
-    assert(fallback.elements.status.textContent.includes('Command+C'), 'Blocked clipboard was not explained');
-    assert(fallback.timers.size === 0, 'Manual fallback should remain open');
+    for (const mode of ['fallback', 'command-error', 'clipboard-blocked']) {
+        const blocked = setupDialog(mode);
+        await Promise.resolve();
+        assert(blocked.elements['copy-text'].selected && !blocked.elements['copy-text'].hidden, 'Manual fallback was not selected');
+        assert(blocked.elements.status.textContent.includes('Command+C'), 'Manual fallback was not explained');
+        assert(blocked.timers.size === 0 && blocked.getCloseCount() === 0, 'Failed copy started a close timer');
+    }
 
-    const fallbackSuccess = setupDialog('fallback-success');
-    await fallbackSuccess.elements['copy-button'].fire('click');
-    assert([...fallbackSuccess.timers.values()][0]?.delay === 10000, 'Successful fallback did not schedule closing');
-
-    const blocked = setupDialog('clipboard-blocked');
-    await blocked.elements['copy-button'].fire('click');
-    assert(blocked.elements['copy-text'].selected && blocked.elements.status.textContent.includes('Command+C'), 'Denied clipboard access did not offer manual copy');
-    assert(blocked.timers.size === 0, 'Denied clipboard access should remain open');
-
-    const failure = setupDialog('server-error');
-    await failure.elements['copy-button'].fire('click');
-    assert(failure.elements.status.textContent.includes('row changed'), 'Row validation error was hidden');
-    assert(failure.elements['copy-text'].hidden, 'Failed row fetch exposed stale copy text');
-    assert(failure.timers.size === 0, 'Failed row fetch should remain open');
+    const missing = setupDialog('fallback', '');
+    assert(missing.elements.status.textContent.includes('Update the shared tracker library'), 'Missing row was not reported');
+    assert(missing.timers.size === 0 && missing.getCloseCount() === 0, 'Missing row started a close timer');
 }
 
 let failure;
