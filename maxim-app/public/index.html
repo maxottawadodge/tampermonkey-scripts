@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Maxim Auto</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f3f4f6; font: 15px system-ui, sans-serif; color: #1f2937; }
+        main { width: min(380px, 92vw); background: #fff; padding: 28px; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.1); }
+        h1 { margin: 0 0 18px; font-size: 22px; }
+        form { display: grid; gap: 12px; }
+        label { display: grid; gap: 4px; font-weight: 600; font-size: 13px; }
+        input { padding: 9px; border: 1px solid #c7cbd1; border-radius: 6px; font: inherit; }
+        button { padding: 10px; border: 0; border-radius: 6px; background: #2d6cdf; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+        button.link { background: none; color: #2d6cdf; padding: 0; font-weight: 400; }
+        button:disabled { opacity: .6; cursor: default; }
+        .error { color: #b42318; min-height: 1.2em; margin: 0; font-size: 13px; }
+        .switch { margin-top: 14px; text-align: center; font-size: 13px; }
+        [hidden] { display: none !important; }
+    </style>
+</head>
+<body>
+<main>
+    <section id="auth" hidden>
+        <h1 id="auth-title">Log in</h1>
+        <form id="auth-form">
+            <label>Email <input id="email" type="email" autocomplete="email" required></label>
+            <label>Password <input id="password" type="password" minlength="10" required></label>
+            <label id="confirm-row" hidden>Confirm password <input id="confirm" type="password" minlength="10" autocomplete="new-password"></label>
+            <p id="error" class="error" role="alert"></p>
+            <button id="submit" type="submit">Log in</button>
+        </form>
+        <p class="switch"><span id="switch-text">No account?</span> <button id="switch" class="link" type="button">Sign up</button></p>
+    </section>
+
+    <section id="home" hidden>
+        <h1>Signed in</h1>
+        <p>Logged in as <strong id="user-email"></strong>.</p>
+        <button id="logout" type="button">Log out</button>
+    </section>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
