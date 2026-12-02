@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         dsocket tools
 // @namespace    http://tampermonkey.net/
-// @version      4.9
+// @version      4.20
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/dsocket-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/dsocket-tools.user.js
 // @description  Auto-populate DealerSocket searches and add copy/contact tools
@@ -15,6 +15,40 @@
     'use strict';
 
     const storageKey = 'dealerSocketAutoSearch';
+    const buttonColors = {
+        blue: '#2d6cdf', call: '#2e9e4f', copy: '#f2c200', sticker: '#d33a3a',
+        decode: '#777', compare: '#7b3fc4'
+    };
+    const makeButtonStyle = (color = buttonColors.blue) =>
+        `display:inline-flex;align-items:center;justify-content:center;text-align:center;padding:3px;border:0;border-radius:3px;background:${color};` +
+        `color:${color === buttonColors.copy ? '#222' : '#fff'};font:normal 10px system-ui,sans-serif;` +
+        'line-height:1;text-transform:uppercase;text-decoration:none;vertical-align:middle;' +
+        'cursor:pointer;white-space:nowrap;';
+    const buttonStyle = makeButtonStyle();
+    const iconPaths = {
+        call: ['M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.56 3.58.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.56 3.58a1 1 0 0 1-.25 1.01z', true],
+        copy: ['M8 8V4h12v12h-4M4 8h12v12H4z', false],
+        map: ['M12 22s8-7.2 8-13a8 8 0 1 0-16 0c0 5.8 8 13 8 13zm0-10a3 3 0 1 1 0-6 3 3 0 0 1 0 6z', true]
+    };
+    function createIcon(doc, kind) {
+        const [path, filled] = iconPaths[kind];
+        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('width', '10');
+        svg.setAttribute('height', '10');
+        svg.setAttribute('fill', filled ? 'currentColor' : 'none');
+        if (!filled) {
+            svg.setAttribute('stroke', 'currentColor');
+            svg.setAttribute('stroke-width', '2.5');
+            svg.setAttribute('stroke-linecap', 'round');
+            svg.setAttribute('stroke-linejoin', 'round');
+        }
+        svg.setAttribute('aria-hidden', 'true');
+        const shape = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+        shape.setAttribute('d', path);
+        svg.appendChild(shape);
+        return svg;
+    }
 
     function getUrlSearchTerm() {
         const hashQuery = window.location.hash.split('?')[1] || '';
@@ -22,8 +56,29 @@
             new URLSearchParams(hashQuery).get('dssearch');
     }
 
+    function getSavedSearch() {
+        const saved = sessionStorage.getItem(storageKey);
+        if (!saved) return null;
+
+        try {
+            const pending = JSON.parse(saved);
+            if (typeof pending.term !== 'string' ||
+                (!pending.completed && Date.now() - pending.savedAt > 10 * 60 * 1000)) {
+                sessionStorage.removeItem(storageKey);
+                return null;
+            }
+            return pending;
+        } catch (error) {
+            sessionStorage.removeItem(storageKey);
+            console.error('DealerSocket auto search: invalid saved search term', error);
+            return null;
+        }
+    }
+
     const urlSearchTerm = getUrlSearchTerm();
-    if (urlSearchTerm) {
+    const savedSearch = getSavedSearch();
+    let completedSearchTerm = savedSearch?.completed ? savedSearch.term : null;
+    if (urlSearchTerm && urlSearchTerm !== completedSearchTerm) {
         sessionStorage.setItem(storageKey, JSON.stringify({
             term: urlSearchTerm,
             savedAt: Date.now()
@@ -32,26 +87,14 @@
 
     function getSearchTerm() {
         const fromUrl = getUrlSearchTerm();
-        if (fromUrl) return fromUrl;
-
-        const saved = sessionStorage.getItem(storageKey);
-        if (!saved) return null;
-
-        try {
-            const pending = JSON.parse(saved);
-            if (Date.now() - pending.savedAt > 10 * 60 * 1000) {
-                sessionStorage.removeItem(storageKey);
-                return null;
-            }
-            return typeof pending.term === 'string' ? pending.term : null;
-        } catch (error) {
-            sessionStorage.removeItem(storageKey);
-            console.error('DealerSocket auto search: invalid saved search term', error);
-            return null;
-        }
+        const saved = getSavedSearch();
+        if (saved?.completed && (!fromUrl || saved.term === fromUrl)) return null;
+        return fromUrl || saved?.term || null;
     }
 
     let pendingSearchTerm = getSearchTerm();
+    let parentOrigin = null;
+    let timer = null;
     const messageType = 'dealerSocketAutoSearch';
     const observedDocuments = new WeakSet();
     const observedFrames = new WeakSet();
@@ -87,24 +130,21 @@
         link.title = `Call ${phone}`;
         link.setAttribute('aria-label', `Call ${phone}`);
         link.dataset.dealerSocketPhoneLink = 'true';
-        link.style.cssText =
-            'display:inline-flex;align-items:center;margin-left:4px;' +
-            'vertical-align:middle;text-decoration:none;';
+        link.appendChild(createIcon(doc, 'call'));
+        link.style.cssText = `${makeButtonStyle(buttonColors.call)}margin-left:4px;`;
+        return link;
+    }
 
-        const icon = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        icon.setAttribute('viewBox', '0 0 24 24');
-        icon.setAttribute('width', '16');
-        icon.setAttribute('height', '16');
-        icon.setAttribute('fill', 'currentColor');
-        icon.setAttribute('aria-hidden', 'true');
-
-        const handset = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-        handset.setAttribute(
-            'd',
-            'M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.56 3.58.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.56 3.58a1 1 0 0 1-.25 1.01z'
-        );
-        icon.appendChild(handset);
-        link.appendChild(icon);
+    function createDemandHubLink(doc, phone) {
+        const link = doc.createElement('a');
+        link.dataset.dealerSocketDemandHubSearch = 'true';
+        link.href = 'https://app.demandhub.co/inbox?dhsearch=' + encodeURIComponent(phone);
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.title = 'Search in DemandHub';
+        link.setAttribute('aria-label', 'Search in DemandHub');
+        link.style.cssText = `${buttonStyle}margin-left:4px;`;
+        link.textContent = 'DH';
         return link;
     }
 
@@ -114,25 +154,8 @@
         button.title = `Copy ${label}`;
         button.setAttribute('aria-label', `Copy ${label}`);
         button.dataset[marker] = 'true';
-        button.style.cssText =
-            'display:inline-flex;align-items:center;margin-left:3px;padding:1px 2px;' +
-            'border:0;background:transparent;color:#2d6cdf;cursor:pointer;' +
-            'vertical-align:middle;line-height:1;';
-
-        const icon = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        icon.setAttribute('viewBox', '0 0 24 24');
-        icon.setAttribute('width', '12');
-        icon.setAttribute('height', '12');
-        icon.setAttribute('fill', 'none');
-        icon.setAttribute('stroke', 'currentColor');
-        icon.setAttribute('stroke-width', '2');
-        icon.setAttribute('stroke-linecap', 'round');
-        icon.setAttribute('stroke-linejoin', 'round');
-        icon.setAttribute('aria-hidden', 'true');
-        const outline = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-        outline.setAttribute('d', 'M8 8V4h12v12h-4M4 8h12v12H4z');
-        icon.appendChild(outline);
-        button.appendChild(icon);
+        button.appendChild(createIcon(doc, 'copy'));
+        button.style.cssText = `${makeButtonStyle(buttonColors.copy)}margin-left:4px;`;
         button.dataset.copyValue = value;
         button.dataset.copyLabel = label;
         return button;
@@ -145,7 +168,7 @@
         const inlineValue = element?.closest('.ds-inline-edit-value');
         if (!inlineValue) return;
 
-        const controlWidth = 18;
+        const controlWidth = 32;
         const reservedWidth = rightOffset + controlWidth;
         const previousWidth = Number(inlineValue.dataset.dealerSocketControlSpace) || 0;
         if (reservedWidth > previousWidth) {
@@ -209,12 +232,11 @@
             event.stopImmediatePropagation();
             try {
                 await copyText(doc, control.dataset.copyValue);
-                const icon = control.querySelector('svg');
                 control.textContent = '✓';
                 control.title = `Copied ${control.dataset.copyLabel}`;
                 setTimeout(() => {
-                    if (control.isConnected && icon) {
-                        control.replaceChildren(icon);
+                    if (control.isConnected) {
+                        control.replaceChildren(createIcon(doc, 'copy'));
                         control.title = `Copy ${control.dataset.copyLabel}`;
                     }
                 }, 1000);
@@ -241,6 +263,7 @@
             control.dataset.dealerSocketVinSearch === 'true' ||
             control.dataset.dealerSocketStockSearch === 'true' ||
             control.dataset.dealerSocketPhoneLink === 'true' ||
+            control.dataset.dealerSocketDemandHubSearch === 'true' ||
             control.dataset.dealerSocketMapsLink === 'true') {
             event.stopImmediatePropagation();
         }
@@ -253,8 +276,10 @@
             'dealerSocketVinSearch',
             'dealerSocketVinCopy',
             'dealerSocketVinDecode',
+            'dealerSocketRowBreak',
             'dealerSocketPhoneLink',
             'dealerSocketPhoneCopy',
+            'dealerSocketDemandHubSearch',
             'dealerSocketEmailCopy',
             'dealerSocketNameCopy',
             'dealerSocketMapsLink',
@@ -294,29 +319,12 @@
             link.title = `Search inventory for VIN ${vin}`;
             link.dataset.dealerSocketVinSearch = 'true';
 
-            const icon = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            icon.setAttribute('viewBox', '0 0 24 24');
-            icon.setAttribute('width', '12');
-            icon.setAttribute('height', '12');
-            icon.setAttribute('fill', 'none');
-            icon.setAttribute('stroke', 'currentColor');
-            icon.setAttribute('stroke-width', '2');
-            icon.setAttribute('aria-hidden', 'true');
-            const globe = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-            globe.setAttribute(
-                'd',
-                'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zm0 0c2.5-2.7 3.5-5.9 3.5-10S14.5 4.7 12 2m0 20c-2.5-2.7-3.5-5.9-3.5-10S9.5 4.7 12 2M2 12h20M4.9 5.5h14.2M4.9 18.5h14.2'
-            );
-            icon.appendChild(globe);
-            link.appendChild(icon);
+            link.textContent = 'SITE';
         }
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         link.style.cssText =
-            'display:inline-block;margin-left:4px;padding:1px 3px;' +
-            `background:${sticker ? '#c64545' : '#2d6cdf'};color:#fff;` +
-            'border-radius:3px;font-size:9px;line-height:1.2;' +
-            'text-decoration:none;vertical-align:middle;';
+            `${makeButtonStyle(sticker ? buttonColors.sticker : buttonColors.blue)}margin-left:4px;`;
         link.addEventListener('click', event => event.stopPropagation());
         return link;
     }
@@ -369,11 +377,26 @@
         button.setAttribute('aria-label', `Decode VIN ${vin}`);
         button.dataset.dealerSocketVinDecode = 'true';
         button.dataset.vin = vin;
-        button.style.cssText =
-            'display:inline-block;margin-left:4px;padding:1px 3px;' +
-            'border:0;border-radius:3px;background:#2d6cdf;color:#fff;' +
-            'font-size:9px;line-height:1.2;vertical-align:middle;cursor:pointer;';
+        button.style.cssText = `${makeButtonStyle(buttonColors.decode)}margin-left:4px;`;
         return button;
+    }
+
+    // The vehicle-of-interest block already has a stock SITE button right above the VIN.
+    function hasNearbyStockNumber(node) {
+        let element = node.parentElement;
+        for (let depth = 0; element && depth < 4; depth++, element = element.parentElement) {
+            if (element.querySelector('div[name="stockNumber"]')) return true;
+        }
+        return false;
+    }
+
+    function isTruncated(node) {
+        const view = node.ownerDocument.defaultView;
+        let element = node.parentElement;
+        for (let depth = 0; element && depth < 3; depth++, element = element.parentElement) {
+            if (view.getComputedStyle(element).textOverflow === 'ellipsis') return true;
+        }
+        return false;
     }
 
     function addVinLinks(textNodes) {
@@ -414,6 +437,12 @@
                 ).forEach(control => control.remove());
                 existing = getFollowingControls(position.node);
             }
+            const stockSiteExists = hasNearbyStockNumber(position.node);
+            if (stockSiteExists) {
+                existing.filter(control => control.dataset.dealerSocketVinSearch === 'true')
+                    .forEach(control => control.remove());
+                existing = getFollowingControls(position.node);
+            }
             const existingMarkers = new Set(existing.map(control =>
                 Object.keys(control.dataset).find(key => control.dataset[key] === 'true')
             ));
@@ -425,20 +454,6 @@
             }
             range.collapse(true);
             const doc = position.node.ownerDocument;
-            if (isCDJR) {
-                if (!existingMarkers.has('dealerSocketVinLink')) {
-                    const stickerLink = createVinLink(doc, vin, { sticker: true });
-                    range.insertNode(stickerLink);
-                    range.setStartAfter(stickerLink);
-                    range.collapse(true);
-                }
-                if (!existingMarkers.has('dealerSocketVinSearch')) {
-                    const searchLink = createVinLink(doc, vin);
-                    range.insertNode(searchLink);
-                    range.setStartAfter(searchLink);
-                    range.collapse(true);
-                }
-            }
             if (!existingMarkers.has('dealerSocketVinCopy')) {
                 const copyButton = createCopyButton(
                     doc, vin, 'VIN', 'dealerSocketVinCopy'
@@ -447,8 +462,20 @@
                 range.setStartAfter(copyButton);
                 range.collapse(true);
             }
+            if (isCDJR && !existingMarkers.has('dealerSocketVinLink')) {
+                const stickerLink = createVinLink(doc, vin, { sticker: true });
+                range.insertNode(stickerLink);
+                range.setStartAfter(stickerLink);
+                range.collapse(true);
+            }
             if (!existingMarkers.has('dealerSocketVinDecode')) {
-                range.insertNode(createVinDecodeButton(doc, vin));
+                const decodeButton = createVinDecodeButton(doc, vin);
+                range.insertNode(decodeButton);
+                range.setStartAfter(decodeButton);
+                range.collapse(true);
+            }
+            if (isCDJR && !stockSiteExists && !existingMarkers.has('dealerSocketVinSearch')) {
+                range.insertNode(createVinLink(doc, vin));
             }
         }
     }
@@ -472,12 +499,14 @@
             const digits = phone.replace(/\D/g, '');
             if (digits.length < 7 || digits.length > 15) continue;
 
-            const end = match.index + match[1].length + phone.length;
-            matches.push({ phone, end });
+            const start = match.index + match[1].length;
+            const end = start + phone.length;
+            const isMobile = /(?:^|[^a-z])(?:m|mobile)\s*:\s*$/i.test(text.slice(0, start));
+            matches.push({ phone, end, isMobile });
         }
 
         for (let i = matches.length - 1; i >= 0; i--) {
-            const { phone, end } = matches[i];
+            const { phone, end, isMobile } = matches[i];
             const position = positions.find(item => end <= item.end && end > item.start);
             if (!position) continue;
             const existing = getFollowingControls(position.node);
@@ -493,10 +522,34 @@
             range.collapse(true);
             const doc = position.node.ownerDocument;
             if (!existingMarkers.has('dealerSocketPhoneLink')) {
+                // Truncated list rows (ellipsis) clip the buttons, so give them their own line.
+                if (!existingMarkers.has('dealerSocketRowBreak') && isTruncated(position.node)) {
+                    const rowBreak = doc.createElement('span');
+                    rowBreak.dataset.dealerSocketRowBreak = 'true';
+                    rowBreak.style.cssText = 'display:block;height:0;';
+                    range.insertNode(rowBreak);
+                    range.setStartAfter(rowBreak);
+                    range.collapse(true);
+                }
                 const phoneLink = createPhoneLink(doc, phone);
                 range.insertNode(phoneLink);
                 range.setStartAfter(phoneLink);
                 range.collapse(true);
+            }
+            const demandHubLink = existing.find(control =>
+                control.dataset.dealerSocketDemandHubSearch === 'true'
+            );
+            if (isMobile) {
+                if (demandHubLink) {
+                    demandHubLink.href = 'https://app.demandhub.co/inbox?dhsearch=' + encodeURIComponent(phone);
+                } else {
+                    const hubLink = createDemandHubLink(doc, phone);
+                    range.insertNode(hubLink);
+                    range.setStartAfter(hubLink);
+                    range.collapse(true);
+                }
+            } else if (demandHubLink) {
+                demandHubLink.remove();
             }
             if (!existingMarkers.has('dealerSocketPhoneCopy')) {
                 range.insertNode(createCopyButton(
@@ -640,23 +693,9 @@
         link.title = `Search Google Maps for ${address}`;
         link.setAttribute('aria-label', 'Open address in Google Maps');
         link.dataset.dealerSocketMapsLink = 'true';
-        link.style.cssText =
-            'display:inline-flex;align-items:center;margin-left:3px;padding:1px 2px;' +
-            'color:#2d6cdf;vertical-align:middle;text-decoration:none;line-height:1;';
+        link.appendChild(createIcon(doc, 'map'));
+        link.style.cssText = `${buttonStyle}margin-left:4px;`;
 
-        const icon = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        icon.setAttribute('viewBox', '0 0 24 24');
-        icon.setAttribute('width', '13');
-        icon.setAttribute('height', '13');
-        icon.setAttribute('fill', 'currentColor');
-        icon.setAttribute('aria-hidden', 'true');
-        const pin = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
-        pin.setAttribute(
-            'd',
-            'M12 22s8-7.2 8-13a8 8 0 1 0-16 0c0 5.8 8 13 8 13zm0-10a3 3 0 1 1 0-6 3 3 0 0 1 0 6z'
-        );
-        icon.appendChild(pin);
-        link.appendChild(icon);
         return link;
     }
 
@@ -701,14 +740,14 @@
             existing.href =
                 `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
             existing.title = `Search Google Maps for ${address}`;
-            keepControlVisible(existing, textNode, 18);
+            keepControlVisible(existing, textNode, 34);
         } else {
             const range = textNode.ownerDocument.createRange();
             range.setStart(textNode, textNode.length);
             range.collapse(true);
             const mapsLink = createMapsLink(textNode.ownerDocument, address);
             range.insertNode(mapsLink);
-            keepControlVisible(mapsLink, textNode, 18);
+            keepControlVisible(mapsLink, textNode, 34);
         }
 
         if (existingCopy) {
@@ -769,7 +808,7 @@
                 '.item-heading, [data-dealer-socket-stock-copy], [data-dealer-socket-stock-search]'
             )
                 .forEach(element => element.remove());
-            const stock = clone.textContent.trim();
+            const stock = clone.textContent.trim().replace(/-NEW$/i, '');
             const button = stockElement.querySelector('[data-dealer-socket-stock-copy="true"]');
             let search = stockElement.querySelector('[data-dealer-socket-stock-search="true"]');
             if (!stock) {
@@ -788,11 +827,8 @@
                     search.dataset.dealerSocketStockSearch = 'true';
                     search.target = '_blank';
                     search.rel = 'noopener noreferrer';
-                    search.textContent = 'CDJR';
-                    search.style.cssText =
-                        'display:inline-block;margin-left:4px;padding:1px 3px;' +
-                        'background:#2d6cdf;color:#fff;border-radius:3px;font-size:9px;' +
-                        'line-height:1.2;text-decoration:none;vertical-align:middle;';
+                    search.textContent = 'SITE';
+                    search.style.cssText = `${buttonStyle}margin-left:4px;`;
                     stockElement.appendChild(search);
                 }
                 search.href = inventorySearchUrl(stockElement.ownerDocument, stock);
@@ -940,35 +976,67 @@
     }
 
     window.addEventListener('message', event => {
-        if (event.source !== window.parent ||
-            !isDealerSocketOrigin(event.origin) ||
+        if (!isDealerSocketOrigin(event.origin) ||
             event.data?.type !== messageType ||
             typeof event.data.term !== 'string') {
             return;
         }
 
+        if (event.data.completed === true) {
+            const fromChild = [...document.querySelectorAll('iframe')]
+                .some(frame => frame.contentWindow === event.source);
+            if (event.source !== window.parent && !fromChild) return;
+            if (pendingSearchTerm && pendingSearchTerm !== event.data.term) return;
+            finishSearch(event.data.term);
+            return;
+        }
+        const saved = getSavedSearch();
+        if (event.source !== window.parent ||
+            completedSearchTerm === event.data.term ||
+            (saved?.completed && saved.term === event.data.term)) {
+            return;
+        }
+
+        parentOrigin = event.origin;
+        completedSearchTerm = null;
         pendingSearchTerm = event.data.term;
         sessionStorage.setItem(storageKey, JSON.stringify({
             term: pendingSearchTerm,
             savedAt: Date.now()
         }));
+        startSearchPolling();
     });
 
-    function relaySearchTerm() {
-        if (!pendingSearchTerm) return;
-
+    function relaySearchMessage(data) {
         for (const frame of document.querySelectorAll('iframe')) {
             try {
                 const targetOrigin = new URL(frame.src, window.location.href).origin;
                 if (isDealerSocketOrigin(targetOrigin)) {
-                    frame.contentWindow?.postMessage({
-                        type: messageType,
-                        term: pendingSearchTerm
-                    }, targetOrigin);
+                    frame.contentWindow?.postMessage(data, targetOrigin);
                 }
             } catch (error) {
                 console.warn('DealerSocket auto search: could not relay to CRM frame', error);
             }
+        }
+    }
+
+    function finishSearch(term) {
+        if (completedSearchTerm === term) return;
+        completedSearchTerm = term;
+        pendingSearchTerm = null;
+        sessionStorage.setItem(storageKey, JSON.stringify({
+            term,
+            savedAt: Date.now(),
+            completed: true
+        }));
+        if (timer !== null) {
+            clearInterval(timer);
+            timer = null;
+        }
+        const message = { type: messageType, term, completed: true };
+        relaySearchMessage(message);
+        if (window.parent !== window && parentOrigin) {
+            window.parent.postMessage(message, parentOrigin);
         }
     }
 
@@ -1026,9 +1094,8 @@
         return { input: null, frameOrigins };
     }
 
-    let hasLoggedReady = false;
     function tryPopulate() {
-        const searchTerm = getUrlSearchTerm() || pendingSearchTerm || getSearchTerm();
+        const searchTerm = pendingSearchTerm || getSearchTerm();
         if (!searchTerm) return false;
         pendingSearchTerm = searchTerm;
 
@@ -1051,33 +1118,44 @@
             input.blur();
         }
 
-        if (!hasLoggedReady) {
-            console.info('DealerSocket auto search: field ready');
-            hasLoggedReady = true;
-        }
+        console.info('DealerSocket auto search: field ready');
+        finishSearch(searchTerm);
         return true;
     }
 
-    let attempts = 0;
-    const timer = setInterval(() => {
-        attempts++;
-        if (!pendingSearchTerm) pendingSearchTerm = getSearchTerm();
-        relaySearchTerm();
-
-        const inputFound = tryPopulate();
-        if (attempts >= 120) {
-            clearInterval(timer);
-            if (!inputFound) {
-                const { frameOrigins } = findSearchInput();
-                console.error('DealerSocket auto search: timed out', {
-                    hasSearchTerm: Boolean(pendingSearchTerm || getSearchTerm()),
-                    inputFound: false,
-                    frameOrigins,
-                    currentOrigin: window.location.origin,
-                    isTopFrame: window === window.top
-                });
+    function startSearchPolling() {
+        if (timer !== null) return;
+        let attempts = 0;
+        timer = setInterval(() => {
+            attempts++;
+            const saved = getSavedSearch();
+            if (saved?.completed && saved.term === pendingSearchTerm) {
+                finishSearch(saved.term);
+                return;
             }
-        }
-    }, 1000);
+            if (!pendingSearchTerm) pendingSearchTerm = getSearchTerm();
+            if (pendingSearchTerm) {
+                relaySearchMessage({ type: messageType, term: pendingSearchTerm });
+            }
+
+            const inputFound = tryPopulate();
+            if (attempts >= 120 && timer !== null) {
+                clearInterval(timer);
+                timer = null;
+                if (!inputFound && pendingSearchTerm) {
+                    const { frameOrigins } = findSearchInput();
+                    console.error('DealerSocket auto search: timed out', {
+                        hasSearchTerm: true,
+                        inputFound: false,
+                        frameOrigins,
+                        currentOrigin: window.location.origin,
+                        isTopFrame: window === window.top
+                    });
+                }
+            }
+        }, 1000);
+    }
+
+    startSearchPolling();
 
 })();

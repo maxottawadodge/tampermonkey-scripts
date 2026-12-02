@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name         dhub tools
 // @namespace    http://tampermonkey.net/
-// @version      1.17
+// @version      1.23
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/dhub-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/dhub-tools.user.js
 // @description  Add copy-name, DealerSocket search, and click-to-call tools in DemandHub
 // @match        https://app.demandhub.co/*
+// @run-at       document-start
 // @grant        none
 // ==/UserScript==
 
@@ -14,12 +15,91 @@
 
     const phoneRegex =
         /(^|[^\d])(\+\d{1,3}[ .-]?(?:\(\d{3}\)|\d{3})[-.\s]?\d{3}[-.\s]?\d{4}|(?:\(\d{3}\)|\d{3})[-.\s]?\d{3}[-.\s]?\d{4})(?!\d)/;
-    const searchColor = '#287397';
+    const buttonColors = {
+        blue: '#2d6cdf', call: '#2e9e4f', copy: '#f2c200', sticker: '#d33a3a',
+        decode: '#777', compare: '#7b3fc4'
+    };
+    const makeButtonStyle = (color = buttonColors.blue) =>
+        `display:inline-flex;align-items:center;justify-content:center;text-align:center;padding:3px;border:0;border-radius:3px;background:${color};` +
+        `color:${color === buttonColors.copy ? '#222' : '#fff'};font:normal 10px system-ui,sans-serif;` +
+        'line-height:1;text-transform:uppercase;text-decoration:none;vertical-align:middle;' +
+        'cursor:pointer;white-space:nowrap;';
+    const buttonStyle = makeButtonStyle();
+    const iconPaths = {
+        call: ['M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.56 3.58.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.56 3.58a1 1 0 0 1-.25 1.01z', true],
+        copy: ['M8 8V4h12v12h-4M4 8h12v12H4z', false],
+        map: ['M12 22s8-7.2 8-13a8 8 0 1 0-16 0c0 5.8 8 13 8 13zm0-10a3 3 0 1 1 0-6 3 3 0 0 1 0 6z', true]
+    };
+    function createIcon(doc, kind) {
+        const [path, filled] = iconPaths[kind];
+        const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('width', '10');
+        svg.setAttribute('height', '10');
+        svg.setAttribute('fill', filled ? 'currentColor' : 'none');
+        if (!filled) {
+            svg.setAttribute('stroke', 'currentColor');
+            svg.setAttribute('stroke-width', '2.5');
+            svg.setAttribute('stroke-linecap', 'round');
+            svg.setAttribute('stroke-linejoin', 'round');
+        }
+        svg.setAttribute('aria-hidden', 'true');
+        const shape = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+        shape.setAttribute('d', path);
+        svg.appendChild(shape);
+        return svg;
+    }
     const nameElementId = 'mb-edit-contact-name-text';
     const processedPhoneTextNodes = new WeakSet();
     const skippedPhoneElements =
         'a, button, input, select, textarea, script, style, noscript, option, iframe, ' +
         '[contenteditable]:not([contenteditable="false"]), [role="textbox"]';
+
+    function startInboxSearch() {
+        if (!/^\/inbox\/?$/.test(window.location.pathname)) return;
+        const searchTerm = new URLSearchParams(window.location.search).get('dhsearch');
+        if (!searchTerm) return;
+
+        let openedSearch = false;
+        let attempts = 0;
+        const timer = window.setInterval(() => {
+            attempts++;
+            const input = document.querySelector('#mb-nc-contact-name');
+            if (input && input.getClientRects().length && !input.disabled) {
+                const setter = Object.getOwnPropertyDescriptor(
+                    window.HTMLInputElement.prototype, 'value'
+                )?.set;
+                if (!setter) {
+                    window.clearInterval(timer);
+                    console.error('DemandHub search: could not set the new conversation contact field.');
+                    return;
+                }
+                setter.call(input, searchTerm);
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                window.clearInterval(timer);
+
+                const url = new URL(window.location.href);
+                if (url.searchParams.get('dhsearch') === searchTerm) {
+                    url.searchParams.delete('dhsearch');
+                    window.history.replaceState(window.history.state, '', url.href);
+                }
+                return;
+            }
+
+            if (!openedSearch) {
+                const createButton = document.getElementById('mb-create-new-conversation');
+                if (createButton) {
+                    createButton.click();
+                    openedSearch = true;
+                }
+            }
+            if (attempts >= 120) {
+                window.clearInterval(timer);
+                console.error('DemandHub search: timed out waiting for the new conversation contact field.');
+            }
+        }, 250);
+    }
 
     function createSearchLink(phone) {
         const link = document.createElement('a');
@@ -31,10 +111,7 @@
         link.rel = 'noopener noreferrer';
         link.title = 'Search in DealerSocket';
         link.setAttribute('aria-label', 'Search in DealerSocket');
-        link.style.cssText =
-            `display:inline-flex;align-items:center;margin-left:5px;padding:2px 5px;` +
-            `background:${searchColor};color:#fff;border-radius:4px;` +
-            'font-weight:600;text-decoration:none;vertical-align:middle;';
+        link.style.cssText = `${buttonStyle}margin-left:5px;`;
         link.textContent = 'DSOCKET';
         return link;
     }
@@ -45,24 +122,8 @@
         link.href = `tel:${phone.startsWith('+') ? '+' : ''}${digits}`;
         link.title = `Call ${phone}`;
         link.setAttribute('aria-label', `Call ${phone}`);
-        link.style.cssText =
-            'display:inline-flex;align-items:center;margin-left:4px;' +
-            'vertical-align:middle;text-decoration:none;';
-
-        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        icon.setAttribute('viewBox', '0 0 24 24');
-        icon.setAttribute('width', '16');
-        icon.setAttribute('height', '16');
-        icon.setAttribute('fill', 'currentColor');
-        icon.setAttribute('aria-hidden', 'true');
-
-        const handset = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        handset.setAttribute(
-            'd',
-            'M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.56 3.58.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.56 3.58a1 1 0 0 1-.25 1.01z'
-        );
-        icon.appendChild(handset);
-        link.appendChild(icon);
+        link.appendChild(createIcon(document, 'call'));
+        link.style.cssText = `${makeButtonStyle(buttonColors.call)}margin-left:4px;`;
         return link;
     }
 
@@ -71,34 +132,17 @@
         button.type = 'button';
         button.title = `Copy ${label}`;
         button.setAttribute('aria-label', `Copy ${label}`);
-        button.style.cssText =
-            'display:inline-flex;align-items:center;margin-left:3px;padding:1px 2px;' +
-            'border:0;background:transparent;color:#2d6cdf;cursor:pointer;' +
-            'vertical-align:middle;line-height:1;';
-        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        icon.setAttribute('viewBox', '0 0 24 24');
-        icon.setAttribute('width', '12');
-        icon.setAttribute('height', '12');
-        icon.setAttribute('fill', 'none');
-        icon.setAttribute('stroke', 'currentColor');
-        icon.setAttribute('stroke-width', '2');
-        icon.setAttribute('stroke-linecap', 'round');
-        icon.setAttribute('stroke-linejoin', 'round');
-        icon.setAttribute('aria-hidden', 'true');
-        const outline = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        outline.setAttribute('d', 'M8 8V4h12v12h-4M4 8h12v12H4z');
-        icon.appendChild(outline);
-        button.appendChild(icon);
-
+        button.appendChild(createIcon(document, 'copy'));
+        button.style.cssText = `${makeButtonStyle(buttonColors.copy)}margin-left:4px;`;
         button.addEventListener('click', async event => {
             event.stopPropagation();
             try {
                 await navigator.clipboard.writeText(button.dataset.copyValue);
-                button.replaceChildren(document.createTextNode('✓'));
+                button.textContent = '✓';
                 button.title = `Copied ${label}`;
                 window.setTimeout(() => {
                     if (button.isConnected) {
-                        button.replaceChildren(icon);
+                        button.replaceChildren(createIcon(document, 'copy'));
                         button.title = `Copy ${label}`;
                     }
                 }, 1000);
@@ -229,4 +273,5 @@
     } else {
         document.addEventListener('DOMContentLoaded', startObserving, { once: true });
     }
+    startInboxSearch();
 })();

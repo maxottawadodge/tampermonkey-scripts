@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         cdjr tools
 // @namespace    http://tampermonkey.net/
-// @version      5.23
+// @version      5.34
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/cdjr-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/cdjr-tools.user.js
 // @description  Inventory search, VIN decode, window sticker, and copy tools
@@ -59,7 +59,14 @@
             }
             #ocdj-search-button,
             #ocdj-search-filters summary {
-                padding: 5px 8px;
+                padding: 3px;
+                text-align: center;
+                border: 0;
+                border-radius: 4px;
+                background: #2d6cdf;
+                color: #fff;
+                font: 10px system-ui, sans-serif;
+                line-height: 1;
                 cursor: pointer;
                 white-space: nowrap;
             }
@@ -115,14 +122,14 @@
                     display: inline-flex;
                     align-items: center;
                     justify-content: center;
-                    width: 32px;
-                    height: 32px;
-                    padding: 0;
+                    padding: 3px;
+                    text-align: center;
                     border: 0;
-                    border-radius: 5px;
+                    border-radius: 4px;
                     background: #2d6cdf;
                     color: #fff;
-                    font-size: 19px;
+                    font: 10px system-ui, sans-serif;
+                line-height: 1;
                     cursor: pointer;
                 }
                 #ocdj-search-container.mobile-collapsed {
@@ -136,8 +143,6 @@
                 }
                 #ocdj-search-container.mobile-collapsed #ocdj-search-mobile-toggle {
                     position: static;
-                    width: 38px;
-                    height: 34px;
                 }
                 #ocdj-search-filter-options {
                     flex-wrap: wrap;
@@ -159,7 +164,7 @@
         const mobileToggle = document.createElement('button');
         mobileToggle.id = 'ocdj-search-mobile-toggle';
         mobileToggle.type = 'button';
-        mobileToggle.textContent = mobileCollapsed ? '⌕' : '×';
+        mobileToggle.textContent = mobileCollapsed ? 'SEARCH' : 'CLOSE';
         mobileToggle.title = mobileCollapsed
             ? 'Expand inventory search'
             : 'Collapse inventory search';
@@ -210,7 +215,7 @@
         const filters = document.createElement('details');
         filters.id = 'ocdj-search-filters';
         const filtersSummary = document.createElement('summary');
-        filtersSummary.textContent = 'Filters';
+        filtersSummary.textContent = 'FILTERS';
         const filterOptions = document.createElement('div');
         filterOptions.id = 'ocdj-search-filter-options';
         filterOptions.append(categoryGroup, localOnlyLabel);
@@ -218,7 +223,7 @@
 
         const button = document.createElement('button');
         button.id = 'ocdj-search-button';
-        button.textContent = 'Search';
+        button.textContent = 'SEARCH';
         button.type = 'button';
 
         function search() {
@@ -274,7 +279,7 @@
                 'ocdj-search-mobile-collapsed',
                 String(collapsed)
             );
-            mobileToggle.textContent = collapsed ? '⌕' : '×';
+            mobileToggle.textContent = collapsed ? 'SEARCH' : 'CLOSE';
             mobileToggle.title = collapsed
                 ? 'Expand inventory search'
                 : 'Collapse inventory search';
@@ -367,19 +372,23 @@
         return getVINFromText(document.body.textContent || '');
     }
 
+    function cleanStockNumber(stock) {
+        return stock ? stock.replace(/-NEW$/i, '') : stock;
+    }
+
     function getStockNumber() {
         const stockElement = document.querySelector('[data-stock-number]');
         const stockNumber = stockElement?.dataset.stockNumber?.trim();
 
         if (stockNumber) {
-            return stockNumber;
+            return cleanStockNumber(stockNumber);
         }
 
         const match = (document.body.textContent || '').match(
             /\bStock\s*(?:#|number|no\.?)\s*:?\s*([A-Z0-9-]+)/i
         );
 
-        return match ? match[1] : null;
+        return match ? cleanStockNumber(match[1]) : null;
     }
 
     const cdjrWmis = new Set([
@@ -401,12 +410,12 @@
         navigator.clipboard.writeText(value)
             .then(() => {
 
-                const original = button.textContent;
+                const original = [...button.childNodes].map(node => node.cloneNode(true));
 
                 button.textContent = '✓';
 
                 setTimeout(() => {
-                    button.textContent = original;
+                    button.replaceChildren(...original);
                 }, 1250);
 
             })
@@ -501,26 +510,56 @@ ${rows.map(row => `
         }
     }
 
-    function makeMiniButton(text, color, clickHandler) {
+    function buttonColor(text) {
+        if (/sticker/i.test(text)) return '#d33a3a';
+        if (/decode/i.test(text)) return '#777';
+        if (text === 'VIN' || text === 'Stock') return '#f2c200';
+        return '#2d6cdf';
+    }
+
+    function setButtonContent(button, text, display) {
+        if (text !== 'VIN' && text !== 'Stock') {
+            button.textContent = text;
+            return;
+        }
+        button.title = `Copy ${text}`;
+        button.setAttribute('aria-label', `Copy ${text}`);
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('width', '10');
+        svg.setAttribute('height', '10');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '2.5');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        svg.setAttribute('aria-hidden', 'true');
+        const shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        shape.setAttribute('d', 'M8 8V4h12v12h-4M4 8h12v12H4z');
+        svg.appendChild(shape);
+        button.append(svg, display || text);
+    }
+
+    function makeMiniButton(text, clickHandler, display) {
 
         const button = document.createElement('button');
 
-        button.textContent = text;
-        if (text === 'VIN' || text === 'Stock') {
-            button.title = `Copy ${text}`;
-            button.setAttribute('aria-label', `Copy ${text}`);
-        }
+        setButtonContent(button, text, display);
 
         button.style.cssText = `
-            background:${color};
-            color:#fff;
+            display:inline-flex;
+            align-items:center;
+            gap:3px;
+            background:${buttonColor(text)};
+            color:${buttonColor(text) === '#f2c200' ? '#222' : '#fff'};
             border:none;
             border-radius:4px;
-            padding:1px 3px;
-            min-height:24px;
-            font-family: verdana;
+            padding:3px;
+            justify-content:center;
+            text-align:center;
+            font-family:system-ui,sans-serif;
             line-height:1;
-            font-size:8pt;
+            font-size:10px;
             font-weight:normal;
             text-transform:uppercase;
             cursor:pointer;
@@ -553,7 +592,7 @@ ${rows.map(row => `
             }
 
             const vin = vinInput.dataset.vin;
-            const stockNumber = vinInput.dataset.stockNumber;
+            const stockNumber = cleanStockNumber(vinInput.dataset.stockNumber);
 
             if (!vin || vin.length !== 17) {
                 return;
@@ -581,12 +620,32 @@ ${rows.map(row => `
                 padding-bottom: 0px;
             `;
 
+            toolbar.appendChild(
+                makeMiniButton(
+                    'VIN',
+                    function () {
+                        copyVIN(vin, this);
+                    }
+                )
+            );
+
+            if (stockNumber) {
+                toolbar.appendChild(
+                    makeMiniButton(
+                        'Stock',
+                        function () {
+                            copyValue(stockNumber, this, 'stock number');
+                        },
+                        stockNumber
+                    )
+                );
+            }
+
             if (isCDJR(vin)) {
 
                 toolbar.appendChild(
                     makeMiniButton(
                         'Sticker',
-                        '#c64545',
                         () => window.open(
                             `https://www.chrysler.com/hostd/windowsticker/getWindowStickerPdf.do?vin=${vin}`,
                             '_blank'
@@ -598,32 +657,9 @@ ${rows.map(row => `
             toolbar.appendChild(
                 makeMiniButton(
                     'Decode',
-                    '#2d6cdf',
                     () => decodeVIN(vin)
                 )
             );
-
-            toolbar.appendChild(
-                makeMiniButton(
-                    'VIN',
-                    '#2f8f5b',
-                    function () {
-                        copyVIN(vin, this);
-                    }
-                )
-            );
-
-            if (stockNumber) {
-                toolbar.appendChild(
-                    makeMiniButton(
-                        'Stock',
-                        '#8a5a2b',
-                        function () {
-                            copyValue(stockNumber, this, 'stock number');
-                        }
-                    )
-                );
-            }
 
             linkArea.insertBefore(
                 toolbar,
@@ -635,33 +671,42 @@ ${rows.map(row => `
         return true;
     }
 
+    function getFloatingContainer() {
+        let container = document.getElementById('ocdj-floating-buttons');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'ocdj-floating-buttons';
+            container.style.cssText =
+                'position:fixed;top:64px;right:15px;z-index:999999;display:flex;' +
+                'flex-direction:column;align-items:flex-end;gap:3px;';
+            document.body.appendChild(container);
+        }
+        return container;
+    }
+
     function createFloatingButton(
         text,
-        color,
-        top,
-        clickHandler
+        clickHandler,
+        display
     ) {
 
         const button = document.createElement('button');
 
-        button.textContent = text;
-        if (text === 'VIN' || text === 'Stock') {
-            button.title = `Copy ${text}`;
-            button.setAttribute('aria-label', `Copy ${text}`);
-        }
+        setButtonContent(button, text, display);
 
         button.style.cssText = `
-            position:fixed;
-            top:${top}px;
-            right:15px;
-            z-index:999999;
-            background:${color};
-            color:white;
+            display:flex;
+            align-items:center;
+            gap:3px;
+            background:${buttonColor(text)};
+            color:${buttonColor(text) === '#f2c200' ? '#222' : '#fff'};
             border:none;
-            border-radius:5px;
-            padding:1px 3px;
-            font-family:Verdana,sans-serif;
-            font-size:8pt;
+            border-radius:4px;
+            padding:3px;
+            justify-content:center;
+            text-align:center;
+            font-family:system-ui,sans-serif;
+            font-size:10px;
             font-weight:normal;
             text-transform:uppercase;
             cursor:pointer;
@@ -670,9 +715,204 @@ ${rows.map(row => `
 
         button.addEventListener('click', clickHandler);
 
-        document.body.appendChild(button);
+        getFloatingContainer().appendChild(button);
 
         return button;
+    }
+
+    function pauseCarouselByDefault() {
+        let attempts = 0;
+        const timer = setInterval(() => {
+            const toggle = document.querySelector('.timer-animation');
+            attempts++;
+            // The toggle has class "pause" while autoplaying; clicking it pauses once.
+            if (toggle && toggle.classList.contains('pause')) {
+                toggle.click();
+                clearInterval(timer);
+            } else if (toggle?.classList.contains('play') || attempts > 40) {
+                clearInterval(timer);
+            }
+        }, 250);
+    }
+
+    function startPhotoFilmstrip() {
+        const slider = document.querySelector('.advanced-slider');
+        const sliderBox = slider?.closest('.SliderBox') || slider?.parentElement;
+        if (!slider || !sliderBox) {
+            return false;
+        }
+
+        const filmstrip = document.createElement('div');
+        filmstrip.id = 'ocdj-filmstrip';
+        filmstrip.style.cssText = `
+            position:absolute;
+            top:100%;
+            left:0;
+            right:0;
+            display:flex;
+            gap:4px;
+            overflow-x:auto;
+            padding:4px 0;
+            margin-top:4px;
+            scrollbar-width:thin;
+        `;
+
+        const viewer = document.createElement('div');
+        viewer.id = 'ocdj-filmstrip-viewer';
+        viewer.style.cssText = `
+            display:none;
+            position:absolute;
+            inset:0;
+            z-index:20;
+            background:#fff;
+            align-items:center;
+            justify-content:center;
+        `;
+        const viewerImage = document.createElement('img');
+        viewerImage.style.cssText = 'max-width:100%;max-height:100%;object-fit:contain;';
+        viewer.appendChild(viewerImage);
+
+        let photos = [];
+        let thumbs = [];
+        let current = -1;
+        let manual = false;
+
+        function readPhotos() {
+            return [...slider.querySelectorAll('li.slide')]
+                .map(slide => {
+                    const image = slide.querySelector('img');
+                    const link = slide.querySelector('a');
+                    const src = image?.currentSrc || image?.src || link?.href || '';
+                    return src ? { src, title: image?.alt || '' } : null;
+                })
+                .filter(Boolean);
+        }
+
+        function nativeIndex() {
+            return [...slider.querySelectorAll('li.slide')]
+                .filter(slide => slide.querySelector('img'))
+                .findIndex(slide => slide.classList.contains('active'));
+        }
+
+        function highlight(index) {
+            current = index;
+            thumbs.forEach((thumb, i) => {
+                const selected = i === index;
+                thumb.style.outline = selected ? '2px solid #2d6cdf' : '2px solid transparent';
+                thumb.style.opacity = selected ? '1' : '.65';
+            });
+            const selectedThumb = thumbs[index];
+            if (selectedThumb) {
+                const left = selectedThumb.offsetLeft;
+                const target = left - (filmstrip.clientWidth - selectedThumb.offsetWidth) / 2;
+                filmstrip.scrollLeft = Math.max(0, target);
+            }
+        }
+
+        function show(index) {
+            if (!photos.length) {
+                return;
+            }
+            const next = (index + photos.length) % photos.length;
+            manual = true;
+            viewerImage.src = photos[next].src;
+            viewerImage.alt = photos[next].title;
+            viewer.style.display = 'flex';
+            highlight(next);
+        }
+
+        function build() {
+            photos = readPhotos();
+            filmstrip.replaceChildren();
+            thumbs = photos.map((photo, index) => {
+                const thumb = document.createElement('img');
+                thumb.src = photo.src;
+                thumb.alt = photo.title;
+                thumb.title = photo.title;
+                thumb.loading = 'lazy';
+                thumb.style.cssText = `
+                    flex:0 0 auto;
+                    width:72px;
+                    height:54px;
+                    object-fit:cover;
+                    border-radius:3px;
+                    cursor:pointer;
+                `;
+                thumb.addEventListener('click', event => {
+                    event.preventDefault();
+                    show(index);
+                });
+                filmstrip.appendChild(thumb);
+                return thumb;
+            });
+            highlight(manual ? current : Math.max(0, nativeIndex()));
+        }
+
+        function makeArrow(label, offset, side) {
+            const arrow = document.createElement('button');
+            arrow.type = 'button';
+            arrow.textContent = label;
+            arrow.setAttribute('aria-label', offset < 0 ? 'Previous photo' : 'Next photo');
+            arrow.style.cssText = `
+                position:absolute;
+                top:50%;
+                ${side}:8px;
+                transform:translateY(-50%);
+                padding:8px 10px;
+                border:0;
+                border-radius:4px;
+                background:rgba(0,0,0,.55);
+                color:#fff;
+                font:bold 16px Verdana,sans-serif;
+                line-height:1;
+                cursor:pointer;
+            `;
+            arrow.addEventListener('click', event => {
+                event.preventDefault();
+                event.stopPropagation();
+                show(current + offset);
+            });
+            return arrow;
+        }
+        viewer.append(makeArrow('‹', -1, 'left'), makeArrow('›', 1, 'right'));
+
+        document.addEventListener('keydown', event => {
+            if (viewer.style.display === 'none' ||
+                /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) {
+                return;
+            }
+            if (event.key === 'ArrowLeft') {
+                show(current - 1);
+            } else if (event.key === 'ArrowRight') {
+                show(current + 1);
+            }
+        });
+
+        const slideWrapper = slider.querySelector('.slide-wrapper') || slider;
+        if (getComputedStyle(slider).position === 'static') {
+            slider.style.position = 'relative';
+        }
+        slider.appendChild(viewer);
+        sliderBox.insertAdjacentElement('afterend', filmstrip);
+        // The slider sizes itself from its outer box, so overlay the filmstrip below it and reserve the room
+        sliderBox.parentElement.style.marginBottom = '70px';
+
+        // Follow the native carousel until a thumbnail has been chosen
+        new MutationObserver(() => {
+            if (!manual) {
+                highlight(Math.max(0, nativeIndex()));
+            }
+        }).observe(slideWrapper, { subtree: true, attributes: true, attributeFilter: ['class'] });
+
+        build();
+        const rebuildTimer = setInterval(() => {
+            const count = readPhotos().length;
+            if (count !== photos.length) {
+                build();
+            }
+        }, 1000);
+        setTimeout(() => clearInterval(rebuildTimer), 30000);
+        return true;
     }
 
     if (handleInventoryPage()) {
@@ -726,6 +966,9 @@ ${rows.map(row => `
         return;
     }
 
+    startPhotoFilmstrip();
+    pauseCarouselByDefault();
+
     const vin = getVIN();
     const stockNumber = getStockNumber();
 
@@ -733,47 +976,36 @@ ${rows.map(row => `
         return;
     }
 
-    let top = 100;
+    let copyBtn;
+    copyBtn = createFloatingButton(
+        'VIN',
+        () => copyVIN(vin, copyBtn),
+        vin
+    );
+
+    if (stockNumber) {
+        createFloatingButton(
+            'Stock',
+            function () {
+                copyValue(stockNumber, this, 'stock number');
+            },
+            stockNumber
+        );
+    }
 
     if (isCDJR(vin)) {
         createFloatingButton(
-            'Window Sticker',
-            '#c64545',
-            top,
+            'Sticker',
             () => window.open(
                 `https://www.chrysler.com/hostd/windowsticker/getWindowStickerPdf.do?vin=${vin}`,
                 '_blank'
             )
         );
-        top += 35;
     }
 
     createFloatingButton(
-        'VIN Decode',
-        '#2d6cdf',
-        top,
+        'Decode',
         () => decodeVIN(vin)
     );
-    top += 35;
-
-    let copyBtn;
-    copyBtn = createFloatingButton(
-        'VIN',
-        '#2f8f5b',
-        top,
-        () => copyVIN(vin, copyBtn)
-    );
-
-    if (stockNumber) {
-        top += 35;
-        createFloatingButton(
-            'Stock',
-            '#8a5a2b',
-            top,
-            function () {
-                copyValue(stockNumber, this, 'stock number');
-            }
-        );
-    }
 
 })();

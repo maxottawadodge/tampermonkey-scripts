@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         global phone links
 // @namespace    http://tampermonkey.net/
-// @version      1.11
+// @version      1.18
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/global-phone-links.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/global-phone-links.user.js
 // @description  Add click-to-call links and inline VIN actions
@@ -21,6 +21,39 @@
     const skippedElements =
         'a, button, input, select, textarea, script, style, noscript, option, iframe, [contenteditable]:not([contenteditable="false"]), [role="textbox"]';
     const processedTextNodes = new WeakSet();
+    const buttonColors = {
+        blue: '#2d6cdf', call: '#2e9e4f', copy: '#f2c200', sticker: '#d33a3a',
+        decode: '#777', compare: '#7b3fc4'
+    };
+    const makeButtonStyle = (color = buttonColors.blue) =>
+        `display:inline-flex;align-items:center;justify-content:center;text-align:center;padding:3px;border:0;border-radius:3px;background:${color};` +
+        `color:${color === buttonColors.copy ? '#222' : '#fff'};font:normal 10px system-ui,sans-serif;` +
+        'line-height:1;text-transform:uppercase;text-decoration:none;vertical-align:middle;' +
+        'cursor:pointer;white-space:nowrap;';
+    const buttonStyle = makeButtonStyle();
+    const iconPaths = {
+        call: ['M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.56 3.58.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.56 3.58a1 1 0 0 1-.25 1.01z', true],
+        copy: ['M8 8V4h12v12h-4M4 8h12v12H4z', false]
+    };
+    function createIcon(kind) {
+        const [path, filled] = iconPaths[kind];
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('width', '10');
+        svg.setAttribute('height', '10');
+        svg.setAttribute('fill', filled ? 'currentColor' : 'none');
+        if (!filled) {
+            svg.setAttribute('stroke', 'currentColor');
+            svg.setAttribute('stroke-width', '2.5');
+            svg.setAttribute('stroke-linecap', 'round');
+            svg.setAttribute('stroke-linejoin', 'round');
+        }
+        svg.setAttribute('aria-hidden', 'true');
+        const shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        shape.setAttribute('d', path);
+        svg.appendChild(shape);
+        return svg;
+    }
     const vinPattern = /\b[A-HJ-NPR-Z0-9]{17}\b/g;
     const cdjrWmis = new Set([
         '1C3', '1C4', '1C6', '2C3', '2C4', '2C7', '3C3', '3C4', '3C6',
@@ -66,24 +99,21 @@
         link.title = `Call ${phone}`;
         link.setAttribute('aria-label', `Call ${phone}`);
         link.dataset.globalPhoneLink = 'true';
-        link.style.cssText =
-            'display:inline-flex;align-items:center;margin-left:4px;' +
-            'vertical-align:middle;text-decoration:none;';
+        link.appendChild(createIcon('call'));
+        link.style.cssText = `${makeButtonStyle(buttonColors.call)}margin-left:4px;`;
+        return link;
+    }
 
-        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        icon.setAttribute('viewBox', '0 0 24 24');
-        icon.setAttribute('width', '16');
-        icon.setAttribute('height', '16');
-        icon.setAttribute('fill', 'currentColor');
-        icon.setAttribute('aria-hidden', 'true');
-
-        const handset = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        handset.setAttribute(
-            'd',
-            'M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.56 3.58.56a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.56 3.58a1 1 0 0 1-.25 1.01z'
-        );
-        icon.appendChild(handset);
-        link.appendChild(icon);
+    function createDemandHubLink(phone) {
+        const link = document.createElement('a');
+        link.dataset.globalDhubLink = 'true';
+        link.href = 'https://app.demandhub.co/inbox?dhsearch=' + encodeURIComponent(phone);
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.title = 'Search in DemandHub';
+        link.setAttribute('aria-label', 'Search in DemandHub');
+        link.textContent = 'DH';
+        link.style.cssText = `${buttonStyle}margin-left:4px;`;
         return link;
     }
 
@@ -110,30 +140,13 @@
             link.title = `Search inventory for VIN ${vin}`;
             link.dataset.globalVinSearch = 'true';
 
-            const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            icon.setAttribute('viewBox', '0 0 24 24');
-            icon.setAttribute('width', '12');
-            icon.setAttribute('height', '12');
-            icon.setAttribute('fill', 'none');
-            icon.setAttribute('stroke', 'currentColor');
-            icon.setAttribute('stroke-width', '2');
-            icon.setAttribute('aria-hidden', 'true');
-            const globe = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            globe.setAttribute(
-                'd',
-                'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zm0 0c2.5-2.7 3.5-5.9 3.5-10S14.5 4.7 12 2m0 20c-2.5-2.7-3.5-5.9-3.5-10S9.5 4.7 12 2M2 12h20M4.9 5.5h14.2M4.9 18.5h14.2'
-            );
-            icon.appendChild(globe);
-            link.appendChild(icon);
+            link.textContent = 'SITE';
         }
 
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         link.style.cssText =
-            'display:inline-block;margin-left:4px;padding:1px 3px;' +
-            `background:${sticker ? '#c64545' : '#2d6cdf'};color:#fff;` +
-            'border-radius:3px;font-size:9px;line-height:1.2;' +
-            'text-decoration:none;vertical-align:middle;';
+            `${makeButtonStyle(sticker ? buttonColors.sticker : buttonColors.blue)}margin-left:4px;`;
         return link;
     }
 
@@ -144,25 +157,8 @@
         button.setAttribute('aria-label', 'Copy VIN');
         button.dataset.globalVinCopy = 'true';
         button.dataset.copyValue = vin;
-        button.style.cssText =
-            'display:inline-flex;align-items:center;margin-left:3px;padding:1px 2px;' +
-            'border:0;background:transparent;color:#2d6cdf;cursor:pointer;' +
-            'vertical-align:middle;line-height:1;';
-
-        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        icon.setAttribute('viewBox', '0 0 24 24');
-        icon.setAttribute('width', '12');
-        icon.setAttribute('height', '12');
-        icon.setAttribute('fill', 'none');
-        icon.setAttribute('stroke', 'currentColor');
-        icon.setAttribute('stroke-width', '2');
-        icon.setAttribute('stroke-linecap', 'round');
-        icon.setAttribute('stroke-linejoin', 'round');
-        icon.setAttribute('aria-hidden', 'true');
-        const outline = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        outline.setAttribute('d', 'M8 8V4h12v12h-4M4 8h12v12H4z');
-        icon.appendChild(outline);
-        button.appendChild(icon);
+        button.appendChild(createIcon('copy'));
+        button.style.cssText = `${makeButtonStyle(buttonColors.copy)}margin-left:4px;`;
 
         button.addEventListener('click', async event => {
             event.preventDefault();
@@ -183,7 +179,7 @@
                 button.title = 'Copied VIN';
                 setTimeout(() => {
                     if (button.isConnected) {
-                        button.replaceChildren(icon);
+                        button.replaceChildren(createIcon('copy'));
                         button.title = 'Copy VIN';
                     }
                 }, 1000);
@@ -232,10 +228,7 @@
         button.dataset.vin = vin;
         button.textContent = 'Compare';
         button.title = `Find comparable listings for ${vin}`;
-        button.style.cssText =
-            'display:inline-block;margin-left:4px;padding:1px 3px;border:0;' +
-            'border-radius:3px;background:#2d6cdf;color:#fff;font-size:9px;' +
-            'line-height:1.2;vertical-align:middle;cursor:pointer;';
+        button.style.cssText = `${makeButtonStyle(buttonColors.compare)}margin-left:4px;`;
         button.addEventListener('click', event => {
             event.preventDefault();
             event.stopPropagation();
@@ -329,6 +322,7 @@
             const submit = doc.createElement('button');
             submit.type = 'submit';
             submit.textContent = 'Search AutoTrader';
+            submit.style.cssText = buttonStyle;
             form.appendChild(submit);
             form.addEventListener('submit', event => {
                 event.preventDefault();
@@ -406,6 +400,12 @@
             range.collapse(true);
 
             const isCDJR = cdjrWmis.has(vin.substring(0, 3).toUpperCase());
+            if (!existingMarkers.has('globalVinCopy')) {
+                const copyButton = createVinCopyButton(vin);
+                range.insertNode(copyButton);
+                range.setStartAfter(copyButton);
+                range.collapse(true);
+            }
             if (isCDJR && !existingMarkers.has('globalVinLink')) {
                 const stickerLink = createVinLink(vin, true);
                 range.insertNode(stickerLink);
@@ -416,12 +416,6 @@
                 const searchLink = createVinLink(vin);
                 range.insertNode(searchLink);
                 range.setStartAfter(searchLink);
-                range.collapse(true);
-            }
-            if (!existingMarkers.has('globalVinCopy')) {
-                const copyButton = createVinCopyButton(vin);
-                range.insertNode(copyButton);
-                range.setStartAfter(copyButton);
                 range.collapse(true);
             }
             if (!existingMarkers.has('globalVinComps')) {
@@ -466,8 +460,10 @@
 
             const link = createPhoneLink(phone);
             range.insertNode(link);
-            if (link.nextSibling && link.nextSibling.nodeType === Node.TEXT_NODE) {
-                processedTextNodes.add(link.nextSibling);
+            const dhubLink = createDemandHubLink(phone);
+            link.after(dhubLink);
+            if (dhubLink.nextSibling && dhubLink.nextSibling.nodeType === Node.TEXT_NODE) {
+                processedTextNodes.add(dhubLink.nextSibling);
             }
         }
 
@@ -557,11 +553,7 @@
         }
         const button = createVinComparablesButton(vin);
         button.dataset.globalCardComps = 'true';
-        button.style.cssText =
-            'background:#c64545;color:#fff;border:0;border-radius:4px;' +
-            'padding:1px 3px;min-height:24px;font-family:Verdana,sans-serif;' +
-            'line-height:1;font-size:8pt;font-weight:normal;text-transform:uppercase;' +
-            'cursor:pointer;white-space:nowrap;';
+        button.style.cssText = makeButtonStyle(buttonColors.compare);
         toolbar.appendChild(button);
     }
 
@@ -597,11 +589,17 @@
             button = createVinComparablesButton(vin);
             button.dataset.globalDetailComps = 'true';
             button.textContent = 'Compare';
-            button.style.cssText =
-                'position:fixed;top:240px;right:15px;z-index:999999;' +
-                'background:#c64545;color:white;border:0;border-radius:5px;' +
-                'padding:1px 3px;font-family:Verdana,sans-serif;font-size:8pt;' +
-                'font-weight:normal;text-transform:uppercase;cursor:pointer;opacity:.85;';
+        }
+        // Join the cdjr-tools button stack when present so Compare sits with the other buttons
+        const stack = document.getElementById('ocdj-floating-buttons');
+        const fixedStyle = `${makeButtonStyle(buttonColors.compare)}position:fixed;top:64px;right:15px;z-index:999999;opacity:.85;`;
+        if (stack) {
+            if (button.parentElement !== stack) {
+                button.style.cssText = `${makeButtonStyle(buttonColors.compare)}opacity:.85;`;
+                stack.appendChild(button);
+            }
+        } else if (!button.isConnected) {
+            button.style.cssText = fixedStyle;
             document.body.appendChild(button);
         }
         if (button.dataset.vin !== vin) button.dataset.vin = vin;
