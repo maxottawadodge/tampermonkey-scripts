@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV dsocket tools
 // @namespace    http://tampermonkey.net/
-// @version      4.21
+// @version      4.22
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @description  Auto-populate DealerSocket searches and add copy/contact tools
@@ -139,7 +139,7 @@
     function createDemandHubLink(doc, phone) {
         const link = doc.createElement('a');
         link.dataset.dealerSocketDemandHubSearch = 'true';
-        link.href = 'https://app.demandhub.co/inbox?dhsearch=' + encodeURIComponent(phone);
+        link.href = demandHubUrl(phone, '');
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         link.title = 'Search in DemandHub';
@@ -147,6 +147,22 @@
         link.style.cssText = `${buttonStyle}margin-left:4px;`;
         link.textContent = 'DH';
         return link;
+    }
+
+    function demandHubUrl(phone, name) {
+        const url = new URL('https://app.demandhub.co/inbox');
+        url.searchParams.set('dhsearch', phone);
+        if (name) url.searchParams.set('dhname', name);
+        return url.href;
+    }
+
+    function findContactName(control) {
+        for (let parent = control.parentElement; parent; parent = parent.parentElement) {
+            const names = parent.querySelectorAll('span[name="editName"]');
+            if (names.length === 1) return getNameText(names[0]);
+            if (names.length > 1) return '';
+        }
+        return '';
     }
 
     function createCopyButton(doc, value, label, marker) {
@@ -266,6 +282,12 @@
             control.dataset.dealerSocketPhoneLink === 'true' ||
             control.dataset.dealerSocketDemandHubSearch === 'true' ||
             control.dataset.dealerSocketMapsLink === 'true') {
+            if (control.dataset.dealerSocketDemandHubSearch === 'true') {
+                const name = findContactName(control);
+                const url = new URL(control.href);
+                if (!name) console.warn('DealerSocket: could not identify the contact name for DemandHub.');
+                control.href = demandHubUrl(url.searchParams.get('dhsearch'), name);
+            }
             event.stopImmediatePropagation();
         }
     }
@@ -542,7 +564,7 @@
             );
             if (isMobile) {
                 if (demandHubLink) {
-                    demandHubLink.href = 'https://app.demandhub.co/inbox?dhsearch=' + encodeURIComponent(phone);
+                    demandHubLink.href = demandHubUrl(phone, '');
                 } else {
                     const hubLink = createDemandHubLink(doc, phone);
                     range.insertNode(hubLink);

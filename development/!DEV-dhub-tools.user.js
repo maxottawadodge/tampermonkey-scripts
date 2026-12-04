@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV dhub tools
 // @namespace    http://tampermonkey.net/
-// @version      1.23
+// @version      1.24
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dhub-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dhub-tools.user.js
 // @description  Add copy-name, DealerSocket search, and click-to-call tools in DemandHub
@@ -57,46 +57,75 @@
 
     function startInboxSearch() {
         if (!/^\/inbox\/?$/.test(window.location.pathname)) return;
-        const searchTerm = new URLSearchParams(window.location.search).get('dhsearch');
+        const params = new URLSearchParams(window.location.search);
+        const searchTerm = params.get('dhsearch');
         if (!searchTerm) return;
+        const name = params.get('dhname');
 
         let openedSearch = false;
+        let stage = 'phone';
         let attempts = 0;
+        const visible = element => element && element.getClientRects().length && !element.disabled;
+        function setInput(input, value) {
+            const setter = Object.getOwnPropertyDescriptor(
+                window.HTMLInputElement.prototype, 'value'
+            )?.set;
+            if (!setter) {
+                window.clearInterval(timer);
+                console.error('DemandHub search: could not set the contact field.');
+                return false;
+            }
+            setter.call(input, value);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+        }
+        function finish() {
+            window.clearInterval(timer);
+            const url = new URL(window.location.href);
+            if (url.searchParams.get('dhsearch') === searchTerm &&
+                url.searchParams.get('dhname') === name) {
+                url.searchParams.delete('dhsearch');
+                url.searchParams.delete('dhname');
+                window.history.replaceState(window.history.state, '', url.href);
+            }
+        }
         const timer = window.setInterval(() => {
             attempts++;
-            const input = document.querySelector('#mb-nc-contact-name');
-            if (input && input.getClientRects().length && !input.disabled) {
-                const setter = Object.getOwnPropertyDescriptor(
-                    window.HTMLInputElement.prototype, 'value'
-                )?.set;
-                if (!setter) {
-                    window.clearInterval(timer);
-                    console.error('DemandHub search: could not set the new conversation contact field.');
+            if (stage === 'phone') {
+                const input = document.querySelector('#mb-nc-contact-name');
+                if (visible(input)) {
+                    if (!setInput(input, searchTerm)) return;
+                    if (!name) {
+                        finish();
+                        return;
+                    }
+                    stage = 'create';
+                    attempts = 0;
+                } else if (!openedSearch) {
+                    const createButton = document.getElementById('mb-create-new-conversation');
+                    if (createButton) {
+                        createButton.click();
+                        openedSearch = true;
+                    }
+                }
+            } else if (stage === 'create') {
+                const createContact = document.getElementById('create-new-contact');
+                if (visible(createContact)) {
+                    createContact.click();
+                    stage = 'name';
+                    attempts = 0;
+                }
+            } else {
+                const input = document.getElementById('mb-nc-phone-or-email');
+                if (visible(input)) {
+                    if (setInput(input, name)) finish();
                     return;
-                }
-                setter.call(input, searchTerm);
-                input.dispatchEvent(new Event('input', { bubbles: true }));
-                input.dispatchEvent(new Event('change', { bubbles: true }));
-                window.clearInterval(timer);
-
-                const url = new URL(window.location.href);
-                if (url.searchParams.get('dhsearch') === searchTerm) {
-                    url.searchParams.delete('dhsearch');
-                    window.history.replaceState(window.history.state, '', url.href);
-                }
-                return;
-            }
-
-            if (!openedSearch) {
-                const createButton = document.getElementById('mb-create-new-conversation');
-                if (createButton) {
-                    createButton.click();
-                    openedSearch = true;
                 }
             }
             if (attempts >= 120) {
                 window.clearInterval(timer);
-                console.error('DemandHub search: timed out waiting for the new conversation contact field.');
+                console.error(`DemandHub search: timed out waiting for the ${stage} step.`);
             }
         }, 250);
     }

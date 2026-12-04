@@ -1,4 +1,4 @@
-// Version: 1.1.0
+// Version: 1.2.0
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,6 +11,8 @@ function demandHubPage(href) {
     let url = new URL(href);
     let searchInput = null;
     let createButton = null;
+    let createContact = null;
+    let nameInput = null;
     let nextTimer = 0;
     const timers = new Map();
     const errors = [];
@@ -41,7 +43,13 @@ function demandHubPage(href) {
             if (selector === '#mb-nc-contact-name') return searchInput;
             return null;
         },
-        getElementById(id) { return id === 'mb-create-new-conversation' ? createButton : null; }
+        getElementById(id) {
+            return {
+                'mb-create-new-conversation': createButton,
+                'create-new-contact': createContact,
+                'mb-nc-phone-or-email': nameInput
+            }[id] || null;
+        }
     };
     vm.runInNewContext(dhubSource, {
         window, document, URL, URLSearchParams,
@@ -54,6 +62,8 @@ function demandHubPage(href) {
         tick() { [...timers.values()].forEach(callback => callback()); },
         showCreateButton(button) { createButton = button; },
         showInput() { searchInput = new Input(); return searchInput; },
+        showCreateContact(button) { createContact = button; },
+        showNameInput() { nameInput = new Input(); return nameInput; },
         currentUrl: () => url
     };
 }
@@ -74,6 +84,49 @@ assert.equal(inbox.timers.size, 0, 'Search did not stop after filling the input'
 assert.equal(inbox.currentUrl().searchParams.get('dhsearch'), null, 'Completed search remained in the URL');
 assert.equal(inbox.currentUrl().searchParams.get('keep'), '1');
 assert.equal(inbox.currentUrl().hash, '#thread');
+
+const name = "Jane O'Neil & Smith";
+const contact = demandHubPage(`https://app.demandhub.co/inbox?keep=1&dhsearch=${encodeURIComponent(phone)}&dhname=${encodeURIComponent(name)}#thread`);
+const phoneInput = contact.showInput();
+contact.tick();
+assert.equal(phoneInput.value, phone);
+assert.equal(contact.timers.size, 1, 'Name handoff stopped after entering the phone');
+let contactClicks = 0;
+const contactButton = { disabled: true, getClientRects: () => [1], click() { contactClicks++; } };
+contact.showCreateContact(contactButton);
+contact.tick();
+assert.equal(contactClicks, 0, 'Disabled create-contact button was clicked');
+contactButton.disabled = false;
+contact.tick();
+contact.tick();
+assert.equal(contactClicks, 1, 'Create-contact button was not clicked exactly once');
+const contactNameInput = contact.showNameInput();
+contact.tick();
+assert.equal(contactNameInput.value, name);
+assert.deepEqual(contactNameInput.events, ['input', 'change']);
+assert.equal(contact.timers.size, 0);
+assert.equal(contact.currentUrl().searchParams.get('dhsearch'), null);
+assert.equal(contact.currentUrl().searchParams.get('dhname'), null);
+assert.equal(contact.currentUrl().searchParams.get('keep'), '1');
+assert.equal(contact.currentUrl().hash, '#thread');
+
+const missingContact = demandHubPage(`https://app.demandhub.co/inbox?dhsearch=123&dhname=Jane`);
+missingContact.showInput();
+missingContact.tick();
+for (let index = 0; index < 120; index++) missingContact.tick();
+assert.equal(missingContact.timers.size, 0);
+assert.equal(missingContact.errors.length, 1);
+assert.equal(missingContact.currentUrl().searchParams.get('dhname'), 'Jane');
+
+const missingName = demandHubPage('https://app.demandhub.co/inbox?dhsearch=123&dhname=Jane');
+missingName.showInput();
+missingName.tick();
+missingName.showCreateContact({ getClientRects: () => [1], click() {} });
+missingName.tick();
+for (let index = 0; index < 120; index++) missingName.tick();
+assert.equal(missingName.timers.size, 0);
+assert.match(missingName.errors[0], /name step/);
+assert.equal(missingName.currentUrl().searchParams.get('dhsearch'), '123');
 
 const alreadyOpen = demandHubPage(`https://app.demandhub.co/inbox?dhsearch=${encodeURIComponent(phone)}`);
 const openInput = alreadyOpen.showInput();
@@ -104,6 +157,10 @@ function dealerSocketControls(label, number) {
         querySelectorAll: () => [],
         createElement: () => new Element(),
         createElementNS: () => new Element(),
+        createTreeWalker(element) {
+            const nodes = [...element.textNodes];
+            return { nextNode: () => nodes.shift() || null };
+        },
         createRange() {
             let position;
             return {
@@ -121,7 +178,7 @@ function dealerSocketControls(label, number) {
     const source = dsocketSource.replace(/\}\)\(\);\s*$/, 'globalThis.bridgeTest = { addPhoneLinks, handleInjectedControlClick };\n})();');
     const context = {
         document: doc, window, URL, URLSearchParams,
-        Node: { TEXT_NODE: 3, ELEMENT_NODE: 1 },
+        Node: { TEXT_NODE: 3, ELEMENT_NODE: 1 }, NodeFilter: { SHOW_TEXT: 4 },
         sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
         setInterval: () => 1, clearInterval() {},
         console: { info() {}, warn() {}, error() {} }
@@ -156,7 +213,20 @@ assert.equal(links.length, 1, 'Mobile number did not get a DHUB link');
 assert.equal(new URL(links[0].href).searchParams.get('dhsearch'), phone);
 assert.equal(links[0].target, '_blank');
 assert.equal(links[0].rel, 'noopener noreferrer');
+const nameElement = { textNodes: [{ nodeValue: ' Jane ' }, { nodeValue: "O'Neil & Smith" }] };
+nameElement.ownerDocument = { createTreeWalker(element) {
+    const nodes = [...element.textNodes];
+    return { nextNode: () => nodes.shift() || null };
+} };
+links[0].parentElement = { parentElement: null, querySelectorAll: () => [nameElement] };
 assert.equal(mobile.click(links[0]).stopped, true, 'DHUB link click was not isolated from DealerSocket');
+assert.equal(new URL(links[0].href).searchParams.get('dhname'), name, 'Contact name was not sent');
+nameElement.textNodes = [{ nodeValue: 'Updated Name' }];
+mobile.click(links[0]);
+assert.equal(new URL(links[0].href).searchParams.get('dhname'), 'Updated Name', 'Name was not refreshed on click');
+links[0].parentElement.querySelectorAll = () => [nameElement, nameElement];
+mobile.click(links[0]);
+assert.equal(new URL(links[0].href).searchParams.get('dhname'), null, 'Ambiguous name was sent');
 mobile.scan();
 assert.equal(mobile.controls().filter(item => item.dataset.dealerSocketDemandHubSearch).length, 1, 'Duplicate DHUB link was added');
 mobile.numberNode.nodeValue = '(613) 555-9876';
