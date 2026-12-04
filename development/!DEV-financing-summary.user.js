@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Financing Worksheet Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.6
+// @version      1.7
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from the DLS financing worksheet
@@ -38,7 +38,8 @@
         const text = clean([...link.childNodes]
             .filter(node => node.nodeType === Node.TEXT_NODE)
             .map(node => node.textContent).join(' '));
-        const name = clean(text.replace(/\s*\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}.*$/, ''));
+        const name = clean(text.replace(/\s*\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}.*$/, '')
+            .replace(/\s*\([^)]*\)/g, ''));
         const parts = name.split(',').map(clean);
         return parts.length === 2 ? `${parts[1]} ${parts[0]}` : name;
     }
@@ -111,10 +112,10 @@
     }
 
     // Underlined, editable field so anything the worksheet doesn't hold can be typed before printing.
-    const field = (value, width) =>
-        `<span class="f" contenteditable="true" style="min-width:${width}px">${escapeHtml(value)}</span>`;
-    const box = (checked, label, keyboard = false) =>
-        `<span class="cb${checked ? ' on' : ''}"${keyboard ? ` tabindex="0" role="checkbox" aria-label="${label}" aria-checked="${checked}"` : ''} onclick="this.classList.toggle('on')${keyboard ? ";this.setAttribute('aria-checked',this.classList.contains('on'))" : ''}"></span>${label}`;
+    const field = (value, width, attributes = '') =>
+        `<span class="f" contenteditable="true" style="min-width:${width}px"${attributes}>${escapeHtml(value)}</span>`;
+    const box = (checked, label) =>
+        `<span class="cb${checked ? ' on' : ''}" tabindex="0" role="checkbox" aria-label="${label}" aria-checked="${checked}" data-choice="${label}"></span>${label}`;
     const suggestField = (value, type, label, width) =>
         `<span class="suggest-field" style="min-width:${width}px"><input class="f suggest-input" data-suggest="${type}" aria-label="${label}" autocomplete="off" value="${escapeHtml(value)}"><span class="suggest-size" aria-hidden="true"></span><span class="suggestion" aria-hidden="true" hidden><span class="suggestion-typed"></span><span class="suggestion-rest"></span><span class="suggestion-tip">ENTER</span></span></span>`;
 
@@ -146,6 +147,36 @@
             wrapper.querySelector('.suggestion-rest').textContent = candidate.slice(input.value.length);
             wrapper.querySelector('.suggestion').hidden = !candidate;
         }
+        const navigationSelector = '.sheet [contenteditable="true"], .sheet input[data-suggest], .sheet .cb[role="checkbox"]';
+        function emptyField(element) {
+            if (element.hasAttribute('data-lease-only') &&
+                !doc.querySelector('[data-group="finance"] [data-choice="Lease"].on')) return false;
+            const group = element.closest('.choice-group');
+            if (element.matches('.cb')) {
+                return !group?.querySelector('.cb.on') &&
+                    !clean(group?.querySelector('[data-choice-other]')?.textContent);
+            }
+            if (element.hasAttribute('data-choice-other') && group?.querySelector('.cb.on')) return false;
+            return !clean(element.matches('input') ? element.value : element.textContent);
+        }
+        function focusNextEmpty(current, backwards = false) {
+            const fields = [...doc.querySelectorAll(navigationSelector)];
+            const toolbar = current?.matches?.('.toolbar button');
+            const start = toolbar ? (backwards ? fields.length : -1) : fields.indexOf(current);
+            if (!toolbar && start < 0) return false;
+            const step = backwards ? -1 : 1;
+            for (let index = start + step; index >= 0 && index < fields.length; index += step) {
+                if (emptyField(fields[index])) {
+                    fields[index].focus();
+                    return true;
+                }
+            }
+            if (toolbar) return false;
+            const button = doc.querySelector('.toolbar button');
+            if (!button) return false;
+            button.focus();
+            return true;
+        }
         const inputForEvent = event => event.target?.matches?.('input[data-suggest]') ? event.target : null;
         for (const eventName of ['input', 'focusin', 'click', 'keyup']) {
             doc.addEventListener(eventName, event => {
@@ -162,7 +193,11 @@
             }
         });
         doc.addEventListener('keydown', event => {
-            if (event.target?.matches?.('.plates-row .cb[role="checkbox"]') &&
+            if (event.key === 'Tab' && focusNextEmpty(event.target, event.shiftKey)) {
+                event.preventDefault();
+                return;
+            }
+            if (event.target?.matches?.('.cb[role="checkbox"]') &&
                 (event.key === 'Enter' || event.key === ' ')) {
                 event.preventDefault();
                 event.target.click();
@@ -179,7 +214,7 @@
             }
             if (isIncluded(input) && input.value.trim().toUpperCase() === 'NOTHING ELSE') {
                 event.preventDefault();
-                doc.querySelector('.plates-row .cb')?.focus();
+                focusNextEmpty(input);
                 return;
             }
             if (!candidate && isIncluded(input)) {
@@ -189,6 +224,19 @@
                 line.nextElementSibling.querySelector('input').focus();
             }
         });
+        doc.addEventListener('click', event => {
+            const checkbox = event.target?.matches?.('.cb[role="checkbox"]') ? event.target : null;
+            if (!checkbox) return;
+            const checked = !checkbox.classList.contains('on');
+            if (checked) {
+                checkbox.closest('.choice-group')?.querySelectorAll('.cb.on').forEach(other => {
+                    other.classList.remove('on');
+                    other.setAttribute('aria-checked', 'false');
+                });
+            }
+            checkbox.classList.toggle('on', checked);
+            checkbox.setAttribute('aria-checked', String(checked));
+        });
         doc.querySelectorAll('input[data-suggest]').forEach(update);
     }
 
@@ -196,7 +244,7 @@
         const depositValue = parseFloat(String(data.deposit).replace(/[^0-9.]/g, ''));
         const depositPresets = [1000, 2000, 3000];
         const presetMatch = depositPresets.includes(depositValue);
-        const otherDeposit = !presetMatch && data.deposit ? money(data.deposit) : '';
+        const otherDeposit = !presetMatch && depositValue !== 0 && data.deposit ? money(data.deposit) : '';
         const included = `<div class="line">${suggestField('', 'includedFirst', 'Included in Deal', 500)}</div>`;
 
         return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Vehicle Purchase Agreement Summary</title>
@@ -224,6 +272,8 @@ h1 { font-size: 21px; text-decoration: underline; margin: 0; }
 .suggestion-tip { display: none; position: absolute; right: 0; bottom: 100%; border: 1px solid #aaa; border-radius: 3px; padding: 0 3px; background: #fff; color: #555; font: 600 9px/14px system-ui, sans-serif; }
 .suggest-field:focus-within .suggestion-tip { display: block; }
 .line .suggest-field { display: grid; width: 100%; }
+.choice-group { display: inline-block; background: #f5f5f5; border-radius: 3px; padding: 2px 4px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.f:focus-visible, .cb:focus-visible { outline: 1px solid #0064bd; }
 .cb { display: inline-block; width: 13px; height: 13px; border: 1px solid #000; margin: 0 3px 0 5px; vertical-align: middle; cursor: pointer; }
 .cb.on::after { content: "\\2713"; display: block; font-size: 13px; line-height: 12px; text-align: center; }
 .small { font-size: 11px; }
@@ -243,15 +293,15 @@ p { margin: 10px 0; }
 <div class="row"><span>Customer:${field(data.customer, 215)}</span><span>Email Address:${field(data.email, 200)}</span></div>
 <div class="row"><span>F&amp;I:${suggestField(data.fi, 'fi', 'F&I', 110)}</span><span>Customer #:${field(data.customerNumber, 80)}</span><span>Stock #:${field(data.stock, 80)}</span><span>Language:${field(data.language, 75)}</span></div>
 <div class="row"><span>Vehicle (year/make/model):${field(data.vehicle, 270)}</span><span>Mileage:${field(data.mileage, 85)} KM</span></div>
-<div class="row"><span>Term:${box(!data.lease && !!data.term, 'Purchase')}${box(data.lease, 'Lease')}${field(data.term, 40)} months</span><span>or ${box(false, 'Cash')}</span><span>Km Allowed:${field(data.kmAllowed, 90)}</span></div>
-<div class="row"><span>Payment:${field(data.payment, 95)}</span><span>${box(data.frequency === 'weekly', 'weekly')}${box(data.frequency === 'biweekly', 'bi-weekly')}${box(data.frequency === 'semimonthly', 'semi-monthly')}${box(data.frequency === 'monthly', 'monthly')} (Incl. Taxes)</span><span>Due on Delivery:${field('', 80)}</span></div>
+<div class="row"><span class="choice-group" data-group="finance">Term:${box(!data.lease && !!data.term, 'Purchase')}${box(data.lease, 'Lease')}${field(data.term, 40)} months or ${box(false, 'Cash')}</span><span>Km Allowed:${field(data.kmAllowed, 90, ' data-lease-only')}</span></div>
+<div class="row"><span>Payment:${field(data.payment, 95)}</span><span><span class="choice-group" data-group="frequency">${box(data.frequency === 'weekly', 'weekly')}${box(data.frequency === 'biweekly', 'bi-weekly')}${box(data.frequency === 'semimonthly', 'semi-monthly')}${box(data.frequency === 'monthly', 'monthly')}</span> (Incl. Taxes)</span><span>Due on Delivery:${field('', 80)}</span></div>
 <div class="row"><span>Trade (year/make/model):${field(data.tradeVehicle, 240)}</span><span>Mileage:${field(data.tradeMileage, 90)} KM</span></div>
 <div class="row"><span>Trade Value Accepted:${field(data.tradeValue, 160)}</span><span>Lien/Bank:${field(data.lien, 140)}</span></div>
 <p>The Customer acknowledges that lien payouts are subject to verification, and the customer will be responsible for any differences in those payouts. ${field('X', 120)}</p>
-<div class="row"><span>Deposit:${box(depositValue === 1000, '$1,000')}${box(depositValue === 2000, '$2,000')}${box(depositValue === 3000, '$3,000')}</span><span>Other:${field(otherDeposit, 90)}</span></div>
+<div class="row"><span class="choice-group" data-group="deposit">Deposit:${box(depositValue === 1000, '$1,000')}${box(depositValue === 2000, '$2,000')}${box(depositValue === 3000, '$3,000')} Other:${field(otherDeposit, 90, ' data-choice-other')}</span></div>
 <div class="row"><span>Included in Deal:</span></div>
 ${included}
-<div class="row plates-row"><span>Plates:${box(false, 'New', true)}${box(false, 'Transfer', true)}</span><span>${box(false, 'Ontario', true)}${box(false, 'Quebec', true)}</span><span>Other${field('', 90)}</span></div>
+<div class="row plates-row"><span class="choice-group" data-group="plates">Plates:${box(false, 'New')}${box(false, 'Transfer')}</span><span class="choice-group" data-group="province">${box(false, 'Ontario')}${box(false, 'Quebec')} Other${field('', 90, ' data-choice-other')}</span></div>
 <div class="sigs"><div style="flex:1"><div class="sig">X</div><div class="small">Customer Signature</div></div><div style="flex:1"><div class="sig">X</div><div class="small">Sales Manager Signature</div></div></div>
 <div class="cut"></div>
 <div>Amount to collect:</div>

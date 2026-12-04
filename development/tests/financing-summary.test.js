@@ -1,4 +1,4 @@
-// Version: 1.5
+// Version: 1.6
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../!DEV-financing-summary.user.js'), 'utf8');
 
-function generate({ option = 2, frequency = '24', trade = true, dms, header = 'Alex Smith - Sales Consultant', mileage = '88551', vehicle = '2022 Example Model', tradeDescription = '2017 Example Trade' } = {}) {
+function generate({ option = 2, frequency = '24', trade = true, dms, header = 'Alex Smith - Sales Consultant', mileage = '88551', vehicle = '2022 Example Model', tradeDescription = '2017 Example Trade', customerText = 'Doe, Jane (613) 555-1234 (Jane)', deposit = '$1,000.00' } = {}) {
     let html = '';
     let alert = '';
     let click;
@@ -38,10 +38,10 @@ function generate({ option = 2, frequency = '24', trade = true, dms, header = 'A
         cmbTerm3: { value: '84' },
         cmbPmtsYear3: { value: '12' },
         txtPay3: { value: '900.10' },
-        tdMultipleDeposit: { textContent: '$1,000.00' },
+        tdMultipleDeposit: { textContent: deposit },
         ...(dms === undefined ? {} : { custDMS: { textContent: dms } })
     };
-    const customer = { childNodes: [{ nodeType: 3, textContent: 'Doe, Jane (613) 555-1234 (Jane)' }] };
+    const customer = { childNodes: [{ nodeType: 3, textContent: customerText }] };
     const tradeLink = { closest: () => ({ nextElementSibling: { cells: [{ textContent: trade ? tradeDescription : '' }] } }) };
     const button = {
         style: {},
@@ -61,9 +61,8 @@ function generate({ option = 2, frequency = '24', trade = true, dms, header = 'A
     const listeners = {};
     const popupDoc = {
         open() {}, write: value => { html = value; }, close() {},
-        querySelectorAll: () => [],
-        querySelector: selector => selector === '.plates-row .cb'
-            ? { focus: () => { popupDoc.plateFocused = true; } } : null,
+        querySelectorAll: selector => selector.startsWith('.sheet ') ? popupDoc.navigation || [] : [],
+        querySelector: selector => selector === '[data-group="finance"] [data-choice="Lease"].on' && popupDoc.leaseSelected ? {} : null,
         addEventListener: (type, handler) => { listeners[type] = handler; }
     };
     const window = { open: () => ({ document: popupDoc }) };
@@ -107,6 +106,8 @@ assert.equal(summaryField(manager.html, 'Desking Manager'), 'Jordan Lee');
 assert.equal(summaryField(generate({ dms: 'DMS #' }).html, 'Customer #'), '');
 assert.equal(summaryField(generate({ dms: 'CMF # 123' }).html, 'Customer #'), '');
 assert.equal(summaryField(generate({ header: 'Jordan Lee - Business Manager' }).html, 'Desking Manager'), '');
+assert.equal(summaryField(generate({ customerText: 'Doe, Jane (Jane)' }).html, 'Customer'), 'Jane Doe');
+assert.doesNotMatch(generate({ deposit: '$0.00' }).html, /data-choice-other>\$0\.00/);
 assert.equal((selected.html.match(/<div class="line">/g) || []).length, 1);
 assert.match(selected.html, /@media print \{ \.toolbar, \.suggestion \{ display: none; \}/);
 
@@ -133,10 +134,10 @@ function suggestionInput(type, value = '') {
         typed, rest, size, suggestion, line
     };
 }
-function dispatch(fixture, type, input, key) {
+function dispatch(fixture, type, input, key, shiftKey = false) {
     let prevented = false;
     fixture.popupDoc.activeElement = input;
-    fixture.listeners[type]({ target: input, key, preventDefault() { prevented = true; } });
+    fixture.listeners[type]({ target: input, key, shiftKey, preventDefault() { prevented = true; } });
     return prevented;
 }
 const managerInput = suggestionInput('manager', 'j');
@@ -190,6 +191,13 @@ for (const type of ['includedFirst', 'includedNext']) {
     }
 }
 const nextInput = suggestionInput('includedNext');
+const emptyPlate = {
+    hasAttribute: () => false,
+    matches: selector => selector === '.cb',
+    closest: () => ({ querySelector: () => null }),
+    focus() { selected.popupDoc.plateFocused = true; }
+};
+selected.popupDoc.navigation = [nextInput, emptyPlate];
 dispatch(selected, 'focusin', nextInput);
 assert.equal(nextInput.rest.textContent, 'NOTHING ELSE');
 assert.equal(dispatch(selected, 'keydown', nextInput, 'Enter'), true);
@@ -202,12 +210,56 @@ assert.equal(selected.popupDoc.plateFocused, true);
 assert.equal(nextInput.line.inserted, undefined);
 let plateClicks = 0;
 const plate = {
-    matches: selector => selector === '.plates-row .cb[role="checkbox"]',
+    matches: selector => selector === '.cb[role="checkbox"]',
     click() { plateClicks++; }
 };
 assert.equal(dispatch(selected, 'keydown', plate, ' '), true);
 assert.equal(dispatch(selected, 'keydown', plate, 'Enter'), true);
 assert.equal(plateClicks, 2);
+
+let focused;
+const group = {
+    selected: true,
+    other: '',
+    querySelector(selector) {
+        return selector === '.cb.on' ? (this.selected ? {} : null) :
+            selector === '[data-choice-other]' ? { textContent: this.other } : null;
+    }
+};
+function navField({ value = '', checkbox = false, leaseOnly = false, choiceOther = false, groupElement = null } = {}) {
+    return {
+        value, textContent: value,
+        hasAttribute: name => name === 'data-lease-only' ? leaseOnly : name === 'data-choice-other' && choiceOther,
+        matches: selector => selector === '.cb' ? checkbox : selector === 'input',
+        closest: () => groupElement,
+        focus() { focused = this; }
+    };
+}
+const origin = navField();
+const filled = navField({ value: 'FILLED' });
+const choice = navField({ checkbox: true, groupElement: group });
+const other = navField({ choiceOther: true, groupElement: group });
+const leaseKm = navField({ leaseOnly: true });
+const blank = navField();
+selected.popupDoc.navigation = [origin, filled, choice, other, leaseKm, blank];
+assert.equal(dispatch(selected, 'keydown', origin, 'Tab'), true);
+assert.equal(focused, blank);
+selected.popupDoc.leaseSelected = true;
+dispatch(selected, 'keydown', origin, 'Tab');
+assert.equal(focused, leaseKm);
+group.selected = false;
+dispatch(selected, 'keydown', origin, 'Tab');
+assert.equal(focused, choice);
+group.other = 'CUSTOM';
+other.value = 'CUSTOM';
+other.textContent = 'CUSTOM';
+dispatch(selected, 'keydown', origin, 'Tab');
+assert.equal(focused, leaseKm);
+dispatch(selected, 'keydown', blank, 'Tab', true);
+assert.equal(focused, leaseKm);
+const toolbar = { matches: selector => selector === '.toolbar button' };
+dispatch(selected, 'keydown', toolbar, 'Tab');
+assert.equal(focused, origin);
 const noOption = generate({ option: 0 });
 assert.equal(noOption.html, '');
 assert.match(noOption.alert, /Select exactly one finance option/);
