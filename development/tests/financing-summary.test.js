@@ -1,4 +1,4 @@
-// Version: 1.2
+// Version: 1.3
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -58,15 +58,19 @@ function generate({ option = 2, frequency = '24', trade = true, dms, header = 'A
         createElement: () => button,
         body: { appendChild() {} }
     };
-    const window = {
-        open: () => ({ document: { open() {}, write: value => { html = value; }, close() {} } })
+    const listeners = {};
+    const popupDoc = {
+        open() {}, write: value => { html = value; }, close() {},
+        querySelectorAll: () => [],
+        addEventListener: (type, handler) => { listeners[type] = handler; }
     };
+    const window = { open: () => ({ document: popupDoc }) };
     vm.runInNewContext(source, {
         document, window, Node: { TEXT_NODE: 3 },
         alert: message => { alert = message; }
     });
     click();
-    return { html, alert };
+    return { html, alert, popupDoc, listeners };
 }
 
 const selected = generate();
@@ -88,7 +92,8 @@ assert.ok(third.html.includes('$900.10'));
 assert.match(third.html, /class="cb on"[^>]*><\/span>monthly/);
 assert.doesNotMatch(generate({ trade: false }).html, /2017 EXAMPLE TRADE|\$2,000\.00/);
 const summaryField = (html, label) => {
-    const match = html.match(new RegExp(`${label}:<span class="f"[^>]*>([^<]*)</span>`));
+    const match = html.match(new RegExp(`${label}:<span class="f"[^>]*>([^<]*)</span>`)) ||
+        html.match(new RegExp(`${label}:<span class="suggest-field"[^>]*><input [^>]*value="([^"]*)"`));
     assert.ok(match, `Missing ${label} field`);
     return match[1];
 };
@@ -100,6 +105,66 @@ assert.equal(summaryField(manager.html, 'Desking Manager'), 'Jordan Lee');
 assert.equal(summaryField(generate({ dms: 'DMS #' }).html, 'Customer #'), '');
 assert.equal(summaryField(generate({ dms: 'CMF # 123' }).html, 'Customer #'), '');
 assert.equal(summaryField(generate({ header: 'Jordan Lee - Business Manager' }).html, 'Desking Manager'), '');
+assert.equal((selected.html.match(/<div class="line">/g) || []).length, 1);
+assert.match(selected.html, /@media print \{ \.toolbar, \.suggestion \{ display: none; \}/);
+
+function suggestionInput(type, value = '') {
+    const typed = { textContent: '' };
+    const rest = { textContent: '' };
+    const wrapper = { querySelector: selector => selector === '.suggestion-typed' ? typed : rest };
+    const line = {
+        insertAdjacentHTML(position, html) {
+            this.inserted = html;
+            this.nextElementSibling = { querySelector: () => ({ focus() { line.focused = true; } }) };
+        }
+    };
+    return {
+        value, dataset: { suggest: type }, selectionStart: value.length, selectionEnd: value.length,
+        matches: selector => selector === 'input[data-suggest]',
+        closest: selector => selector === '.line' ? line : wrapper,
+        setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; },
+        typed, rest, line
+    };
+}
+function dispatch(fixture, type, input, key) {
+    let prevented = false;
+    fixture.popupDoc.activeElement = input;
+    fixture.listeners[type]({ target: input, key, preventDefault() { prevented = true; } });
+    return prevented;
+}
+const managerInput = suggestionInput('manager', 'j');
+dispatch(selected, 'input', managerInput);
+assert.equal(managerInput.rest.textContent, 'osianne Chevrier');
+assert.equal(dispatch(selected, 'keydown', managerInput, 'Tab'), false);
+assert.equal(managerInput.value, 'Josianne Chevrier');
+assert.equal(managerInput.rest.textContent, '');
+const unmatchedManager = suggestionInput('manager', 'Z');
+dispatch(selected, 'input', unmatchedManager);
+assert.equal(unmatchedManager.rest.textContent, '');
+assert.equal(dispatch(selected, 'keydown', unmatchedManager, 'Enter'), false);
+assert.equal(unmatchedManager.value, 'Z');
+const fiInput = suggestionInput('fi', 'a');
+dispatch(selected, 'input', fiInput);
+assert.equal(fiInput.rest.textContent, 'llan Garner');
+assert.equal(dispatch(selected, 'keydown', fiInput, 'Enter'), true);
+assert.equal(fiInput.value, 'Allan Garner');
+const includedInput = suggestionInput('includedFirst');
+dispatch(selected, 'focusin', includedInput);
+assert.equal(includedInput.rest.textContent, 'CLEAN, SAFETY, FULL TANK');
+assert.equal(dispatch(selected, 'keydown', includedInput, 'Enter'), true);
+assert.equal(includedInput.value, 'CLEAN, SAFETY, FULL TANK');
+assert.equal(dispatch(selected, 'keydown', includedInput, 'Enter'), true);
+assert.match(includedInput.line.inserted, /data-suggest="includedNext"/);
+assert.equal(includedInput.line.focused, true);
+const customLine = suggestionInput('includedFirst', 'CUSTOM ACCESSORY');
+dispatch(selected, 'keydown', customLine, 'Enter');
+assert.equal(customLine.value, 'CUSTOM ACCESSORY');
+assert.match(customLine.line.inserted, /data-suggest="includedNext"/);
+const nextInput = suggestionInput('includedNext');
+dispatch(selected, 'focusin', nextInput);
+assert.equal(nextInput.rest.textContent, 'NOTHING ELSE');
+dispatch(selected, 'keydown', nextInput, 'Enter');
+assert.equal(nextInput.value, 'NOTHING ELSE');
 const noOption = generate({ option: 0 });
 assert.equal(noOption.html, '');
 assert.match(noOption.alert, /Select exactly one finance option/);
