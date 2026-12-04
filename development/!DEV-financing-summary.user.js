@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Vehicle Purchase Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.17
+// @version      1.18
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from DLS cash or financing worksheets
@@ -226,7 +226,7 @@
             });
         }
         function emptyField(element) {
-            if (element.hasAttribute('data-skip-tab')) return false;
+            if (element.hasAttribute('data-skip-tab') || element.closest('[data-skip-tab-group]')) return false;
             if (element.closest('[data-skip-on-cash]') &&
                 doc.querySelector('[data-group="finance"] [data-choice="Cash"].on')) return false;
             if (element.hasAttribute('data-lease-only') &&
@@ -378,6 +378,7 @@
 body { font-family: "Times New Roman", serif; font-size: 13px; line-height: 1.35; margin: 0; color: #000; background: #e8e8e8; }
 .toolbar { width: 8.5in; max-width: 100%; margin: 8px auto; text-align: right; font-family: system-ui, sans-serif; }
 .toolbar button { font: 12px system-ui; padding: 6px 12px; cursor: pointer; }
+.toolbar button:focus { background: #2e9d3f; color: #fff; border: 1px solid #1b6e28; outline: 3px solid #2e9d3f; outline-offset: 2px; }
 .sheet { width: 8.5in; min-height: 11in; margin: 0 auto; padding: 0.4in; background: #fff; }
 .heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .logo { width: 240px; height: auto; }
@@ -434,11 +435,13 @@ p { margin: 10px 0; }
 ${included}
 <div class="line nothing-else">NOTHING ELSE</div>
 </div>
+<div data-skip-tab-group>
 <div class="row plates-row"><span class="choice-group" data-group="plates" data-required="group">Plates:${box(false, 'New')}${box(false, 'Transfer')}</span><span class="choice-group" data-group="province" data-required="group">${box(false, 'Ontario')}${box(false, 'Quebec')} Other${suggestField('', 'province', 'Other province or territory', 90, ' data-choice-other')}</span></div>
 <div class="sigs"><div style="flex:1"><div class="sig">X</div><div class="small">Customer Signature</div></div><div style="flex:1"><div class="sig">X</div><div class="small">Sales Manager Signature</div></div></div>
 <div class="cut"></div>
 <div>Amount to collect:</div>
 <div class="collect"><span>${field('', 90)}<div class="small">Licencing</div></span>+<span>${field('', 90)}<div class="small">1st payment</div></span>+<span>${field('', 90)}<div class="small">Other</div></span>-<span>${field('', 90)}<div class="small">Deposit</div></span>=<span>${field('', 90)}<div class="small">Total</div></span></div>
+</div>
 </main>
 </body></html>`;
     }

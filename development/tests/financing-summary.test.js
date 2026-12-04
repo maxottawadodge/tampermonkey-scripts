@@ -1,4 +1,4 @@
-// Version: 1.16
+// Version: 1.17
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -66,7 +66,7 @@ function generate({ option = 2, frequency = '24', trade = true, dms, header = 'A
         open() {}, write: value => { html = value; }, close() {},
         querySelectorAll: selector => selector.startsWith('.sheet ') ? popupDoc.navigation || [] : [],
         querySelector: selector => selector === '[data-lease-section]' ? popupDoc.leaseSection :
-            selector === '.toolbar button' ? { matches: name => name === '.toolbar button', focus() {} } :
+            selector === '.toolbar button' ? { matches: name => name === '.toolbar button', focus() { popupDoc.printFocused = true; } } :
             selector === '[data-group="finance"] [data-choice="Cash"].on' && popupDoc.cashSelected ? {} :
             selector === '[data-group="finance"] [data-choice="Purchase"].on, [data-group="finance"] [data-choice="Lease"].on' && popupDoc.financeSelected ? {} :
             selector === '[data-group="finance"] [data-choice="Lease"].on' && popupDoc.leaseSelected ? {} : null,
@@ -135,6 +135,8 @@ assert.doesNotMatch(generate({ deposit: '$0.00' }).html, /data-choice-other>\$0\
 assert.match(selected.html, /Language:<span class="f"[^>]*data-skip-tab/);
 assert.match(selected.html, /<span data-lease-section hidden>Km Allowed:/);
 assert.equal((selected.html.match(/<div class="line">/g) || []).length, 1);
+assert.match(selected.html, /<div data-skip-tab-group>\s*<div class="row plates-row">[\s\S]*<\/div>\s*<\/main>/);
+assert.match(selected.html, /\.toolbar button:focus \{ background: #2e9d3f/);
 assert.match(selected.html, /@media print \{ \.toolbar, \.suggestion, \.suggestion-list \{ display: none; \}/);
 
 function suggestionInput(type, value = '') {
@@ -305,11 +307,12 @@ assert.equal(nextInput.rest.textContent, '');
 assert.equal(nextInput.suggestion.hidden, true);
 assert.equal(dispatch(selected, 'keydown', nextInput, 'Enter'), true);
 assert.equal(nextInput.value, '');
-assert.equal(selected.popupDoc.plateFocused, true);
+assert.equal(selected.popupDoc.printFocused, true);
+assert.notEqual(selected.popupDoc.plateFocused, true);
 assert.equal(nextInput.line.inserted, undefined);
-selected.popupDoc.plateFocused = false;
+selected.popupDoc.printFocused = false;
 assert.equal(dispatch(selected, 'keydown', nextInput, 'Enter'), true);
-assert.equal(selected.popupDoc.plateFocused, true);
+assert.equal(selected.popupDoc.printFocused, true);
 assert.equal(nextInput.line.inserted, undefined);
 let plateClicks = 0;
 const plate = {
@@ -340,13 +343,14 @@ const group = {
             selector === '[data-choice-other]' ? { matches: name => name === 'input', value: this.other } : null;
     }
 };
-function navField({ value = '', checkbox = false, leaseOnly = false, choiceOther = false, skipTab = false, skipOnCash = false, groupElement = null } = {}) {
+function navField({ value = '', checkbox = false, leaseOnly = false, choiceOther = false, skipTab = false, skipOnCash = false, bottom = false, groupElement = null } = {}) {
     return {
         value, textContent: value,
         hasAttribute: name => name === 'data-skip-tab' ? skipTab : name === 'data-lease-only' ? leaseOnly : name === 'data-choice-other' && choiceOther,
         matches: selector => selector === '.cb' ? checkbox :
             selector === 'input' || (selector === '.sheet [contenteditable="true"]' && !checkbox),
-        closest: selector => selector === '[data-skip-on-cash]' ? (skipOnCash ? {} : null) : groupElement,
+        closest: selector => selector === '[data-skip-tab-group]' ? (bottom ? {} : null) :
+            selector === '[data-skip-on-cash]' ? (skipOnCash ? {} : null) : groupElement,
         setAttribute() {},
         focus() { focused = this; }
     };
@@ -358,9 +362,10 @@ const other = navField({ choiceOther: true, groupElement: group });
 const leaseKm = navField({ leaseOnly: true });
 const language = navField({ skipTab: true });
 const blank = navField();
+const bottomField = navField({ bottom: true });
 generate({ initialNavigation: [filled, language, blank] });
 assert.equal(focused, blank);
-selected.popupDoc.navigation = [origin, filled, language, choice, other, leaseKm, blank];
+selected.popupDoc.navigation = [origin, filled, language, choice, other, leaseKm, blank, bottomField];
 assert.equal(dispatch(selected, 'keydown', origin, 'Tab'), true);
 assert.equal(focused, blank);
 assert.equal(dispatch(selected, 'keydown', origin, 'Enter'), true);
