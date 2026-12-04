@@ -1,4 +1,4 @@
-// Version: 1.12
+// Version: 1.13
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -116,6 +116,8 @@ assert.equal(summaryField(manager.html, 'Desking Manager'), 'Jordan Lee');
 assert.equal(summaryField(generate({ dms: 'DMS #' }).html, 'Customer #'), '');
 assert.equal(summaryField(generate({ dms: 'CMF # 123' }).html, 'Customer #'), '');
 assert.equal(summaryField(generate({ header: 'Jordan Lee - Business Manager' }).html, 'Desking Manager'), '');
+assert.equal(summaryField(generate({ header: 'Jordan Lee - General Sales Manager' }).html, 'Desking Manager'), 'Jordan Lee');
+assert.equal(summaryField(generate({ header: 'Jordan Lee - Used Car Manager' }).html, 'Desking Manager'), 'Jordan Lee');
 assert.equal(summaryField(generate({ customerText: 'Doe, Jane (Jane)' }).html, 'Customer'), 'Jane Doe');
 const cash = generate({ worksheet: 'cash', option: 0 });
 assert.equal(cash.alert, '');
@@ -133,7 +135,7 @@ assert.doesNotMatch(generate({ deposit: '$0.00' }).html, /data-choice-other>\$0\
 assert.match(selected.html, /Language:<span class="f"[^>]*data-skip-tab/);
 assert.match(selected.html, /<span data-lease-section hidden>Km Allowed:/);
 assert.equal((selected.html.match(/<div class="line">/g) || []).length, 1);
-assert.match(selected.html, /@media print \{ \.toolbar, \.suggestion \{ display: none; \}/);
+assert.match(selected.html, /@media print \{ \.toolbar, \.suggestion, \.suggestion-list \{ display: none; \}/);
 
 function suggestionInput(type, value = '') {
     const typed = { textContent: '' };
@@ -179,6 +181,29 @@ assert.equal(dispatch(selected, 'keydown', managerInput, 'Enter'), true);
 assert.equal(managerInput.value, 'Josianne Chevrier');
 assert.equal(managerInput.rest.textContent, '');
 assert.equal(managerInput.suggestion.hidden, true);
+const gervais = suggestionInput('manager', 'm');
+dispatch(selected, 'input', gervais);
+assert.equal(gervais.rest.textContent, 'ichael Gervais');
+const toneau = suggestionInput('includedFirst', 'ton');
+const toneauList = { innerHTML: '', hidden: true };
+toneau.closest = selector => selector === '.line' ? toneau.line : { querySelector: selector => ({
+    '.suggestion-typed': toneau.typed, '.suggestion-rest': toneau.rest, '.suggest-size': toneau.size,
+    '.suggestion': toneau.suggestion, '.suggestion-list': toneauList })[selector] };
+dispatch(selected, 'input', toneau);
+assert.equal(toneau.rest.textContent, 'NEAU COVER');
+assert.equal(toneauList.hidden, false);
+assert.deepEqual([...toneauList.innerHTML.matchAll(/data-value="([^"]+)"/g)].map(match => match[1]), [
+    'TONNEAU COVER (ROLL-UP)', 'TONNEAU COVER (SOFT TRI-FOLD)',
+    'TONNEAU COVER (HARD TRI-FOLD)', 'TONNEAU COVER (RETRACTABLE)'
+].map(value => value.replace(/&/g, '&amp;')));
+dispatch(selected, 'keydown', toneau, 'ArrowDown');
+assert.equal(toneau.rest.textContent, 'NEAU COVER (ROLL-UP)');
+assert.ok(!toneauList.innerHTML.includes('data-value="TONNEAU COVER (ROLL-UP)"'));
+dispatch(selected, 'keydown', toneau, 'Enter');
+assert.equal(toneau.value, 'TONNEAU COVER (ROLL-UP)');
+const sideSteps = suggestionInput('includedNext', 'side');
+dispatch(selected, 'input', sideSteps);
+assert.equal(sideSteps.rest.textContent, ' STEPS');
 const unmatchedManager = suggestionInput('manager', 'Z');
 dispatch(selected, 'input', unmatchedManager);
 assert.equal(unmatchedManager.rest.textContent, '');
