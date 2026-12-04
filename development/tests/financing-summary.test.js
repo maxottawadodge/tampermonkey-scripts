@@ -1,4 +1,4 @@
-// Version: 1.14
+// Version: 1.15
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -217,6 +217,21 @@ const rimsInput = suggestionInput('includedNext', 'rims');
 dispatch(selected, 'input', rimsInput);
 dispatch(selected, 'keydown', rimsInput, 'Enter');
 assert.equal(rimsInput.value, 'STEEL RIMS');
+const thisYear = new Date().getFullYear();
+for (const [vehicleYear, expected] of [[thisYear, 'CLEAN, FULL TANK'], [thisYear + 1, 'CLEAN, FULL TANK'], [thisYear - 1, 'CLEAN, SAFETY, FULL TANK']]) {
+    const fixture = generate({ vehicle: `${vehicleYear} Example Model` });
+    const input = suggestionInput('includedFirst');
+    dispatch(fixture, 'focusin', input);
+    assert.equal(input.rest.textContent, expected);
+}
+const lastList = { innerHTML: '', hidden: true };
+const lastInput = suggestionInput('includedNext', 'e');
+lastInput.closest = selector => selector === '.line' ? lastInput.line : { querySelector: selector => ({
+    '.suggestion-typed': lastInput.typed, '.suggestion-rest': lastInput.rest, '.suggest-size': lastInput.size,
+    '.suggestion': lastInput.suggestion, '.suggestion-list': lastList })[selector] };
+dispatch(selected, 'input', lastInput);
+const lastValues = [...lastList.innerHTML.matchAll(/data-value="([^"]+)"/g)].map(match => match[1]);
+assert.equal(lastValues[lastValues.length - 1], 'NOTHING ELSE');
 const emptyFirst = suggestionInput('includedFirst');
 dispatch(selected, 'focusin', emptyFirst);
 dispatch(selected, 'keydown', emptyFirst, 'ArrowDown');
@@ -276,7 +291,7 @@ for (const [prefix, expected] of [
     assert.equal(dispatch(selected, 'keydown', input, 'Enter'), true);
     assert.equal(input.value, expected);
 }
-const nextInput = suggestionInput('includedNext');
+const nextInput = suggestionInput('includedNext', 'nothing');
 const emptyPlate = {
     hasAttribute: () => false,
     matches: selector => selector === '.cb',
@@ -285,7 +300,7 @@ const emptyPlate = {
 };
 selected.popupDoc.navigation = [nextInput, emptyPlate];
 dispatch(selected, 'focusin', nextInput);
-assert.equal(nextInput.rest.textContent, 'NOTHING ELSE');
+assert.equal(nextInput.rest.textContent, ' ELSE');
 assert.equal(dispatch(selected, 'keydown', nextInput, 'Enter'), true);
 assert.equal(nextInput.value, 'NOTHING ELSE');
 assert.equal(selected.popupDoc.plateFocused, true);

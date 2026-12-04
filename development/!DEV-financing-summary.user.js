@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Vehicle Purchase Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.15
+// @version      1.16
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from DLS cash or financing worksheets
@@ -123,16 +123,22 @@
     const suggestField = (value, type, label, width, attributes = '') =>
         `<span class="suggest-field" style="min-width:${width}px"><input class="f suggest-input" data-suggest="${type}" aria-label="${label}" autocomplete="off" value="${escapeHtml(value)}"${attributes}><span class="suggest-size" aria-hidden="true"></span><span class="suggestion" aria-hidden="true" hidden><span class="suggestion-typed"></span><span class="suggestion-rest"></span><span class="suggestion-tip">ENTER</span></span><span class="suggestion-list" aria-hidden="true" hidden></span></span>`;
 
-    function setupSuggestions(doc) {
+    function setupSuggestions(doc, data = {}) {
         const sorted = list => [...list].sort((a, b) => a.localeCompare(b));
         const includedSuggestions = [
             'UNDERCOAT', 'WINTER TIRES', 'ALL SEASON TIRES', 'STEEL RIMS',
             'RIMS', 'SOFT TOP', 'SIDE STEPS', 'TONNEAU COVER', 'TONNEAU COVER (ROLL-UP)',
             'TONNEAU COVER (SOFT TRI-FOLD)', 'TONNEAU COVER (HARD TRI-FOLD)',
             'TONNEAU COVER (RETRACTABLE)', 'LINE-X', 'HEATED SEATS', 'CLEAN, FULL TANK',
-            'SOUND SYSTEM', 'STEREO HEADUNIT (CARPLAY/ANDROID AUTO)', 'GRAVEL GUARD', 'KROWN'
+            'SOUND SYSTEM', 'STEREO HEADUNIT (CARPLAY/ANDROID AUTO)', 'GRAVEL GUARD', 'KROWN',
+            'CLEAN, SAFETY, FULL TANK'
         ];
-        // The default first choice stays on top; everything else is alphabetical.
+        const nothingElse = 'NOTHING ELSE';
+        const year = Number(String(data.vehicle || '').match(/^\d{4}\b/)?.[0]);
+        const currentYear = new Date().getFullYear();
+        const firstDefault = year === currentYear || year === currentYear + 1 ?
+            'CLEAN, FULL TANK' : 'CLEAN, SAFETY, FULL TANK';
+        // The default first choice stays on top, everything else is alphabetical, and NOTHING ELSE is always last.
         const suggestions = {
             manager: sorted(['Josianne Chevrier', 'Michael Gervais']),
             fi: sorted(['Joe Conte', 'Allan Garner']),
@@ -141,8 +147,8 @@
                 'Newfoundland and Labrador', 'Nova Scotia', 'Prince Edward Island',
                 'Saskatchewan', 'Northwest Territories', 'Nunavut', 'Yukon'
             ]),
-            includedFirst: ['CLEAN, SAFETY, FULL TANK', ...sorted(includedSuggestions)],
-            includedNext: ['NOTHING ELSE', ...sorted(includedSuggestions)]
+            includedFirst: [firstDefault, ...sorted(includedSuggestions.filter(item => item !== firstDefault)), nothingElse],
+            includedNext: [...sorted(includedSuggestions), nothingElse]
         };
         const isIncluded = input => input.dataset.suggest.startsWith('included');
         // Matches anywhere in the text; those starting with the typed text come first.
@@ -153,8 +159,10 @@
             const typed = value.toLowerCase();
             const matches = suggestions[input.dataset.suggest].filter(candidate =>
                 candidate.length > value.length && candidate.toLowerCase().includes(typed));
-            return [...matches.filter(match => match.toLowerCase().startsWith(typed)),
-                ...matches.filter(match => !match.toLowerCase().startsWith(typed))];
+            const starts = match => match.toLowerCase().startsWith(typed);
+            return [...matches.filter(match => starts(match) && match !== nothingElse),
+                ...matches.filter(match => !starts(match) && match !== nothingElse),
+                ...matches.filter(match => match === nothingElse)];
         }
         function completion(input) {
             const matches = candidates(input);
@@ -451,7 +459,7 @@ ${included}
         popup.document.write(buildHtml(data));
         popup.document.close();
         popup.focus();
-        setupSuggestions(popup.document);
+        setupSuggestions(popup.document, data);
     }
 
     const button = document.createElement('button');
