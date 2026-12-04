@@ -1,4 +1,4 @@
-// Version: 1.0
+// Version: 1.1
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../!DEV-financing-summary.user.js'), 'utf8');
 
-function generate({ option = 2, frequency = '24', trade = true } = {}) {
+function generate({ option = 2, frequency = '24', trade = true, dms, header = 'Alex Smith - Sales Consultant' } = {}) {
     let html = '';
     let alert = '';
     let click;
@@ -38,7 +38,8 @@ function generate({ option = 2, frequency = '24', trade = true } = {}) {
         cmbTerm3: { value: '84' },
         cmbPmtsYear3: { value: '12' },
         txtPay3: { value: '900.10' },
-        tdMultipleDeposit: { textContent: '$1,000.00' }
+        tdMultipleDeposit: { textContent: '$1,000.00' },
+        ...(dms === undefined ? {} : { custDMS: { textContent: dms } })
     };
     const customer = { childNodes: [{ nodeType: 3, textContent: 'Doe, Jane (613) 555-1234 (Jane)' }] };
     const tradeLink = { closest: () => ({ nextElementSibling: { cells: [{ textContent: trade ? '2017 Example Trade' : '' }] } }) };
@@ -48,7 +49,7 @@ function generate({ option = 2, frequency = '24', trade = true } = {}) {
     };
     const document = {
         getElementById: id => controls[id] || null,
-        querySelectorAll: selector => selector === 'td' ? cells : [],
+        querySelectorAll: selector => selector === 'td' ? cells : selector === 'td.link_yellow' ? [{ textContent: header }] : [],
         querySelector: selector => ({
             'a[href*="customers_view.asp?ID="]': customer,
             'a[href*="TradeInformation.asp"]': tradeLink,
@@ -83,6 +84,19 @@ const third = generate({ option: 3 });
 assert.ok(third.html.includes('$900.10'));
 assert.match(third.html, /class="cb on"[^>]*><\/span>monthly/);
 assert.doesNotMatch(generate({ trade: false }).html, /2017 EXAMPLE TRADE|\$2,000\.00/);
+const summaryField = (html, label) => {
+    const match = html.match(new RegExp(`${label}:<span class="f"[^>]*>([^<]*)</span>`));
+    assert.ok(match, `Missing ${label} field`);
+    return match[1];
+};
+assert.equal(summaryField(selected.html, 'Customer #'), '');
+assert.equal(summaryField(selected.html, 'Desking Manager'), '');
+const manager = generate({ dms: 'DMS # 00123', header: 'Jordan Lee - Sales Manager' });
+assert.equal(summaryField(manager.html, 'Customer #'), '00123');
+assert.equal(summaryField(manager.html, 'Desking Manager'), 'Jordan Lee');
+assert.equal(summaryField(generate({ dms: 'DMS #' }).html, 'Customer #'), '');
+assert.equal(summaryField(generate({ dms: 'CMF # 123' }).html, 'Customer #'), '');
+assert.equal(summaryField(generate({ header: 'Jordan Lee - Business Manager' }).html, 'Desking Manager'), '');
 const noOption = generate({ option: 0 });
 assert.equal(noOption.html, '');
 assert.match(noOption.alert, /Select exactly one finance option/);

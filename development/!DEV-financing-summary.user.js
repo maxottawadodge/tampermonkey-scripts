@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Financing Worksheet Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.1
+// @version      1.2
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from the DLS financing worksheet
@@ -43,6 +43,20 @@
         return parts.length === 2 ? `${parts[1]} ${parts[0]}` : name;
     }
 
+    function customerNumber() {
+        const text = clean(document.getElementById('custDMS')?.textContent);
+        const match = text.match(/^DMS\s*#\s*:?\s*(.+)$/i);
+        return clean(match?.[1]);
+    }
+
+    function deskingManager() {
+        for (const cell of document.querySelectorAll('td.link_yellow')) {
+            const match = clean(cell.textContent).match(/^(.+?)\s+-\s+Sales Manager$/i);
+            if (match) return clean(match[1]);
+        }
+        return '';
+    }
+
     function money(value) {
         const number = parseFloat(String(value).replace(/[^0-9.\-]/g, ''));
         if (Number.isNaN(number)) return value;
@@ -61,11 +75,11 @@
         return {
             date: new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }).toUpperCase(),
             salesperson: nextRowText('Sales Rep'),
-            manager: '',
+            manager: deskingManager(),
             customer: customerName(),
             email: '',
             fi: nextRowText('Business Manager'),
-            customerNumber: '',
+            customerNumber: customerNumber(),
             stock: clean(stockCell?.nextElementSibling?.textContent).replace(/-NEW$/i, ''),
             language: '',
             vehicle: vehicle.toUpperCase(),
