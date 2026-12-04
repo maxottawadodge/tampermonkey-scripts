@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Vehicle Purchase Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.18
+// @version      1.19
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from DLS cash or financing worksheets
@@ -81,6 +81,7 @@
         const vehicle = clean(stockCell?.closest('tr')?.previousElementSibling?.cells[0]?.textContent);
         const tradeLink = document.querySelector('a[href*="TradeInformation.asp"]');
         const trade = clean(tradeLink?.closest('tr')?.nextElementSibling?.cells[0]?.textContent);
+        const noTrade = /^no trade$/i.test(trade);
         const frequencies = { '12': 'monthly', '24': 'semimonthly', '26': 'biweekly', '52': 'weekly' };
         return {
             date: new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }).toUpperCase(),
@@ -101,10 +102,10 @@
             payment: money(optionValue('txtPay')),
             frequency: frequencies[optionValue('cmbPmtsYear')] || '',
             tradeVehicle: trade.toUpperCase(),
-            tradeMileage: '',
-            tradeValue: trade ? (cash ? valueAfterLabel('LESS: TRADE ALLOWANCE') :
+            tradeMileage: noTrade ? 'N/A' : '',
+            tradeValue: noTrade ? 'N/A' : trade ? (cash ? valueAfterLabel('LESS: TRADE ALLOWANCE') :
                 clean(document.querySelector('[data-bind="textCurrency: trade.tradeAllowance"]')?.textContent)) : '',
-            lien: '',
+            lien: noTrade ? 'N/A' : '',
             deposit: clean(document.getElementById('tdMultipleDeposit')?.textContent),
             optionSelected: cash || option !== null
         };

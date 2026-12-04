@@ -1,4 +1,4 @@
-// Version: 1.17
+// Version: 1.18
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -126,6 +126,11 @@ assert.doesNotMatch(cash.html, /class="cb on"[^>]*data-choice="Purchase"/);
 assert.equal(summaryField(cash.html, 'Payment'), '');
 assert.equal(summaryField(cash.html, 'Trade Value Accepted'), '$2,000.00');
 assert.equal(summaryField(generate({ worksheet: 'cash', trade: false }).html, 'Trade Value Accepted'), '');
+const noTrade = generate({ tradeDescription: 'No Trade' });
+assert.equal(summaryField(noTrade.html, 'Trade Value Accepted'), 'N/A');
+assert.equal(summaryField(noTrade.html, 'Lien/Bank'), 'N/A');
+assert.match(noTrade.html, /Mileage:<span class="f"[^>]*>N\/A<\/span> KM/);
+assert.equal(summaryField(selected.html, 'Lien/Bank'), '');
 const cashWithFinanceControls = generate({ worksheet: 'cash', option: 2 });
 assert.equal(summaryField(cashWithFinanceControls.html, 'Payment'), '');
 assert.doesNotMatch(cashWithFinanceControls.html, /class="cb on"[^>]*data-choice="semi-monthly"/);
