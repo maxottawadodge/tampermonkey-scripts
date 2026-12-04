@@ -1,4 +1,4 @@
-// Version: 1.13
+// Version: 1.14
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -193,14 +193,34 @@ dispatch(selected, 'input', toneau);
 assert.equal(toneau.rest.textContent, 'NEAU COVER');
 assert.equal(toneauList.hidden, false);
 assert.deepEqual([...toneauList.innerHTML.matchAll(/data-value="([^"]+)"/g)].map(match => match[1]), [
-    'TONNEAU COVER (ROLL-UP)', 'TONNEAU COVER (SOFT TRI-FOLD)',
-    'TONNEAU COVER (HARD TRI-FOLD)', 'TONNEAU COVER (RETRACTABLE)'
-].map(value => value.replace(/&/g, '&amp;')));
+    'TONNEAU COVER (HARD TRI-FOLD)', 'TONNEAU COVER (RETRACTABLE)',
+    'TONNEAU COVER (ROLL-UP)', 'TONNEAU COVER (SOFT TRI-FOLD)'
+]);
 dispatch(selected, 'keydown', toneau, 'ArrowDown');
-assert.equal(toneau.rest.textContent, 'NEAU COVER (ROLL-UP)');
-assert.ok(!toneauList.innerHTML.includes('data-value="TONNEAU COVER (ROLL-UP)"'));
+assert.equal(toneau.rest.textContent, 'NEAU COVER (HARD TRI-FOLD)');
+assert.ok(!toneauList.innerHTML.includes('data-value="TONNEAU COVER (HARD TRI-FOLD)"'));
 dispatch(selected, 'keydown', toneau, 'Enter');
-assert.equal(toneau.value, 'TONNEAU COVER (ROLL-UP)');
+assert.equal(toneau.value, 'TONNEAU COVER (HARD TRI-FOLD)');
+const android = suggestionInput('includedFirst', 'android');
+dispatch(selected, 'input', android);
+assert.equal(android.rest.textContent, '');
+assert.equal(android.suggestion.hidden, true);
+assert.equal(dispatch(selected, 'keydown', android, 'Enter'), true);
+assert.equal(android.value, 'STEREO HEADUNIT (CARPLAY/ANDROID AUTO)');
+for (const [typed, expected] of [['clean, f', 'CLEAN, FULL TANK'], ['sound', 'SOUND SYSTEM'], ['gravel', 'GRAVEL GUARD'], ['krow', 'KROWN']]) {
+    const input = suggestionInput('includedNext', typed);
+    dispatch(selected, 'input', input);
+    dispatch(selected, 'keydown', input, 'Enter');
+    assert.equal(input.value, expected);
+}
+const rimsInput = suggestionInput('includedNext', 'rims');
+dispatch(selected, 'input', rimsInput);
+dispatch(selected, 'keydown', rimsInput, 'Enter');
+assert.equal(rimsInput.value, 'STEEL RIMS');
+const emptyFirst = suggestionInput('includedFirst');
+dispatch(selected, 'focusin', emptyFirst);
+dispatch(selected, 'keydown', emptyFirst, 'ArrowDown');
+assert.equal(emptyFirst.rest.textContent, 'ALL SEASON TIRES');
 const sideSteps = suggestionInput('includedNext', 'side');
 dispatch(selected, 'input', sideSteps);
 assert.equal(sideSteps.rest.textContent, ' STEPS');

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Vehicle Purchase Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.14
+// @version      1.15
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from DLS cash or financing worksheets
@@ -124,30 +124,37 @@
         `<span class="suggest-field" style="min-width:${width}px"><input class="f suggest-input" data-suggest="${type}" aria-label="${label}" autocomplete="off" value="${escapeHtml(value)}"${attributes}><span class="suggest-size" aria-hidden="true"></span><span class="suggestion" aria-hidden="true" hidden><span class="suggestion-typed"></span><span class="suggestion-rest"></span><span class="suggestion-tip">ENTER</span></span><span class="suggestion-list" aria-hidden="true" hidden></span></span>`;
 
     function setupSuggestions(doc) {
+        const sorted = list => [...list].sort((a, b) => a.localeCompare(b));
         const includedSuggestions = [
             'UNDERCOAT', 'WINTER TIRES', 'ALL SEASON TIRES', 'STEEL RIMS',
             'RIMS', 'SOFT TOP', 'SIDE STEPS', 'TONNEAU COVER', 'TONNEAU COVER (ROLL-UP)',
             'TONNEAU COVER (SOFT TRI-FOLD)', 'TONNEAU COVER (HARD TRI-FOLD)',
-            'TONNEAU COVER (RETRACTABLE)', 'LINE-X', 'HEATED SEATS'
+            'TONNEAU COVER (RETRACTABLE)', 'LINE-X', 'HEATED SEATS', 'CLEAN, FULL TANK',
+            'SOUND SYSTEM', 'STEREO HEADUNIT (CARPLAY/ANDROID AUTO)', 'GRAVEL GUARD', 'KROWN'
         ];
+        // The default first choice stays on top; everything else is alphabetical.
         const suggestions = {
-            manager: ['Josianne Chevrier', 'Michael Gervais'],
-            fi: ['Joe Conte', 'Allan Garner'],
-            province: [
+            manager: sorted(['Josianne Chevrier', 'Michael Gervais']),
+            fi: sorted(['Joe Conte', 'Allan Garner']),
+            province: sorted([
                 'Alberta', 'British Columbia', 'Manitoba', 'New Brunswick',
                 'Newfoundland and Labrador', 'Nova Scotia', 'Prince Edward Island',
                 'Saskatchewan', 'Northwest Territories', 'Nunavut', 'Yukon'
-            ],
-            includedFirst: ['CLEAN, SAFETY, FULL TANK', ...includedSuggestions],
-            includedNext: ['NOTHING ELSE', ...includedSuggestions]
+            ]),
+            includedFirst: ['CLEAN, SAFETY, FULL TANK', ...sorted(includedSuggestions)],
+            includedNext: ['NOTHING ELSE', ...sorted(includedSuggestions)]
         };
         const isIncluded = input => input.dataset.suggest.startsWith('included');
+        // Matches anywhere in the text; those starting with the typed text come first.
         function candidates(input) {
             const value = input.value;
             if (doc.activeElement !== input || (!isIncluded(input) && !value)) return [];
             if (input.selectionStart !== value.length || input.selectionEnd !== value.length) return [];
-            return suggestions[input.dataset.suggest].filter(candidate =>
-                candidate.length > value.length && candidate.toLowerCase().startsWith(value.toLowerCase()));
+            const typed = value.toLowerCase();
+            const matches = suggestions[input.dataset.suggest].filter(candidate =>
+                candidate.length > value.length && candidate.toLowerCase().includes(typed));
+            return [...matches.filter(match => match.toLowerCase().startsWith(typed)),
+                ...matches.filter(match => !match.toLowerCase().startsWith(typed))];
         }
         function completion(input) {
             const matches = candidates(input);
@@ -157,16 +164,18 @@
             const wrapper = input.closest('.suggest-field');
             const matches = candidates(input);
             const candidate = matches[Number(input.dataset.pick) || 0] || matches[0] || '';
-            wrapper.querySelector('.suggest-size').textContent = candidate || input.value || ' ';
+            const inline = candidate.toLowerCase().startsWith(input.value.toLowerCase());
+            wrapper.querySelector('.suggest-size').textContent = (inline && candidate) || input.value || ' ';
             wrapper.querySelector('.suggestion-typed').textContent = input.value;
-            wrapper.querySelector('.suggestion-rest').textContent = candidate.slice(input.value.length);
-            wrapper.querySelector('.suggestion').hidden = !candidate;
+            wrapper.querySelector('.suggestion-rest').textContent = inline ? candidate.slice(input.value.length) : '';
+            wrapper.querySelector('.suggestion').hidden = !candidate || !inline;
             const list = wrapper.querySelector('.suggestion-list');
             if (list) {
-                const others = matches.filter(match => match !== candidate);
-                list.innerHTML = others.map(match =>
-                    `<span class="suggestion-item" data-value="${escapeHtml(match)}">${escapeHtml(match)}</span>`).join('');
-                list.hidden = !others.length;
+                // A match that doesn't start with the typed text can't be shown inline, so it stays highlighted in the list.
+                const shown = inline ? matches.filter(match => match !== candidate) : matches;
+                list.innerHTML = shown.map(match =>
+                    `<span class="suggestion-item${match === candidate ? ' active' : ''}" data-value="${escapeHtml(match)}">${escapeHtml(match)}</span>`).join('');
+                list.hidden = !shown.length;
             }
         }
         function resetPick(input) {
@@ -384,7 +393,7 @@ h1 { font-size: 21px; text-decoration: underline; margin: 0; }
 .suggestion-list { position: absolute; top: 100%; left: 0; z-index: 5; min-width: 100%; background: #fff; border: 1px solid #bbb; box-shadow: 0 2px 6px rgba(0,0,0,.2); font: 13px/19px Arial, sans-serif; text-transform: uppercase; white-space: nowrap; }
 .suggestion-list[hidden] { display: none; }
 .suggestion-item { display: block; padding: 0 6px; color: #555; cursor: pointer; }
-.suggestion-item:hover { background: #e6f0fa; }
+.suggestion-item:hover, .suggestion-item.active { background: #e6f0fa; }
 .line .suggest-field { display: grid; width: 100%; }
 .choice-group { display: inline-block; background: #f5f5f5; border-radius: 3px; padding: 2px 4px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .f:focus-visible, .cb:focus-visible { outline: 1px solid #0064bd; }
