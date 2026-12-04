@@ -1,4 +1,4 @@
-// Version: 1.1
+// Version: 1.2
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../!DEV-financing-summary.user.js'), 'utf8');
 
-function generate({ option = 2, frequency = '24', trade = true, dms, header = 'Alex Smith - Sales Consultant' } = {}) {
+function generate({ option = 2, frequency = '24', trade = true, dms, header = 'Alex Smith - Sales Consultant', mileage = '88551', vehicle = '2022 Example Model', tradeDescription = '2017 Example Trade' } = {}) {
     let html = '';
     let alert = '';
     let click;
@@ -15,7 +15,7 @@ function generate({ option = 2, frequency = '24', trade = true, dms, header = 'A
         nextElementSibling: { textContent: next },
         querySelector: () => null,
         closest: () => ({
-            previousElementSibling: { cells: [{ textContent: '2022 Example Model' }] },
+            previousElementSibling: { cells: [{ textContent: vehicle }] },
             nextElementSibling: { cells: [{ textContent: nextRow }] }
         })
     });
@@ -23,7 +23,7 @@ function generate({ option = 2, frequency = '24', trade = true, dms, header = 'A
         cell('Sales Rep:', '', 'Alex Smith'),
         cell('Business Manager:', '', 'Taylor'),
         cell('Stock #', 'A123-NEW'),
-        cell('Current KM:', '88551')
+        cell('Current KM:', mileage)
     ];
     const controls = {
         optShow1: { checked: option === 1 },
@@ -42,7 +42,7 @@ function generate({ option = 2, frequency = '24', trade = true, dms, header = 'A
         ...(dms === undefined ? {} : { custDMS: { textContent: dms } })
     };
     const customer = { childNodes: [{ nodeType: 3, textContent: 'Doe, Jane (613) 555-1234 (Jane)' }] };
-    const tradeLink = { closest: () => ({ nextElementSibling: { cells: [{ textContent: trade ? '2017 Example Trade' : '' }] } }) };
+    const tradeLink = { closest: () => ({ nextElementSibling: { cells: [{ textContent: trade ? tradeDescription : '' }] } }) };
     const button = {
         style: {},
         addEventListener: (event, handler) => { if (event === 'click') click = handler; }
@@ -71,10 +71,13 @@ function generate({ option = 2, frequency = '24', trade = true, dms, header = 'A
 
 const selected = generate();
 for (const value of ['Jane Doe', 'Alex Smith', 'Taylor', 'A123', '2022 EXAMPLE MODEL',
-    '88551', '72', '$393.20', '2017 EXAMPLE TRADE', '$2,000.00']) {
+    '88,551', '72', '$393.20', '2017 EXAMPLE TRADE', '$2,000.00']) {
     assert.ok(selected.html.includes(value), `Missing ${value}`);
 }
 assert.ok(!selected.html.includes('555-1234'));
+assert.match(selected.html, /Mileage:<span class="f"[^>]*>88,551<\/span> KM/);
+assert.match(generate({ mileage: '1234567 km' }).html, /Mileage:<span class="f"[^>]*>1,234,567<\/span> KM/);
+assert.match(generate({ mileage: '' }).html, /Mileage:<span class="f"[^>]*><\/span> KM/);
 assert.match(selected.html, /class="cb on"[^>]*><\/span>semi-monthly/);
 assert.match(selected.html, /class="cb on"[^>]*><\/span>\$1,000/);
 const first = generate({ option: 1 });
