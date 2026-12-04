@@ -1,11 +1,12 @@
 // ==UserScript==
-// @name         !DEV Financing Worksheet Summary
+// @name         !DEV Vehicle Purchase Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.8
+// @version      1.9
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
-// @description  Generate a printable Vehicle Purchase Agreement Summary from the DLS financing worksheet
+// @description  Generate a printable Vehicle Purchase Agreement Summary from DLS cash or financing worksheets
 // @match        https://isw.dlsaccelerator.com/webasp/Sales/financing_worksheet.asp*
+// @match        https://isw.dlsaccelerator.com/webasp/Sales/cash_worksheet.asp*
 // @run-at       document-idle
 // @grant        none
 // ==/UserScript==
@@ -72,7 +73,8 @@
     }
 
     function buildData() {
-        const selected = [1, 2, 3].filter(index => document.getElementById(`optShow${index}`)?.checked);
+        const cash = /\/cash_worksheet\.asp$/i.test(window.location.pathname);
+        const selected = cash ? [] : [1, 2, 3].filter(index => document.getElementById(`optShow${index}`)?.checked);
         const option = selected.length === 1 ? selected[0] : null;
         const optionValue = prefix => option ? clean(document.getElementById(`${prefix}${option}`)?.value) : '';
         const stockCell = cellWithLabel('Stock #');
@@ -92,6 +94,7 @@
             language: '',
             vehicle: vehicle.toUpperCase(),
             mileage: formatMileage(valueAfterLabel('Current KM')),
+            cash,
             lease: false,
             term: optionValue('cmbTerm'),
             kmAllowed: '',
@@ -99,10 +102,11 @@
             frequency: frequencies[optionValue('cmbPmtsYear')] || '',
             tradeVehicle: trade.toUpperCase(),
             tradeMileage: '',
-            tradeValue: trade ? clean(document.querySelector('[data-bind="textCurrency: trade.tradeAllowance"]')?.textContent) : '',
+            tradeValue: trade ? (cash ? valueAfterLabel('LESS: TRADE ALLOWANCE') :
+                clean(document.querySelector('[data-bind="textCurrency: trade.tradeAllowance"]')?.textContent)) : '',
             lien: '',
             deposit: clean(document.getElementById('tdMultipleDeposit')?.textContent),
-            optionSelected: option !== null
+            optionSelected: cash || option !== null
         };
     }
 
@@ -301,7 +305,7 @@ p { margin: 10px 0; }
 <div class="row"><span>Customer:${field(data.customer, 215)}</span><span>Email Address:${field(data.email, 200)}</span></div>
 <div class="row"><span>F&amp;I:${suggestField(data.fi, 'fi', 'F&I', 110)}</span><span>Customer #:${field(data.customerNumber, 80)}</span><span>Stock #:${field(data.stock, 80)}</span><span>Language:${field(data.language, 75, ' data-skip-tab')}</span></div>
 <div class="row"><span>Vehicle (year/make/model):${field(data.vehicle, 270)}</span><span>Mileage:${field(data.mileage, 85)} KM</span></div>
-<div class="row"><span class="choice-group" data-group="finance">Term:${box(!data.lease && !!data.term, 'Purchase')}${box(data.lease, 'Lease')}${field(data.term, 40)} months or ${box(false, 'Cash')}</span><span>Km Allowed:${field(data.kmAllowed, 90, ' data-lease-only')}</span></div>
+<div class="row"><span class="choice-group" data-group="finance">Term:${box(!data.cash && !data.lease && !!data.term, 'Purchase')}${box(data.lease, 'Lease')}${field(data.term, 40)} months or ${box(data.cash, 'Cash')}</span><span>Km Allowed:${field(data.kmAllowed, 90, ' data-lease-only')}</span></div>
 <div class="row"><span>Payment:${field(data.payment, 95)}</span><span><span class="choice-group" data-group="frequency">${box(data.frequency === 'weekly', 'weekly')}${box(data.frequency === 'biweekly', 'bi-weekly')}${box(data.frequency === 'semimonthly', 'semi-monthly')}${box(data.frequency === 'monthly', 'monthly')}</span> (Incl. Taxes)</span><span>Due on Delivery:${field('', 80)}</span></div>
 <div class="row"><span>Trade (year/make/model):${field(data.tradeVehicle, 240)}</span><span>Mileage:${field(data.tradeMileage, 90)} KM</span></div>
 <div class="row"><span>Trade Value Accepted:${field(data.tradeValue, 160)}</span><span>Lien/Bank:${field(data.lien, 140)}</span></div>

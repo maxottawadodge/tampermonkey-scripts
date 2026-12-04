@@ -1,4 +1,4 @@
-// Version: 1.7
+// Version: 1.8
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../!DEV-financing-summary.user.js'), 'utf8');
 
-function generate({ option = 2, frequency = '24', trade = true, dms, header = 'Alex Smith - Sales Consultant', mileage = '88551', vehicle = '2022 Example Model', tradeDescription = '2017 Example Trade', customerText = 'Doe, Jane (613) 555-1234 (Jane)', deposit = '$1,000.00' } = {}) {
+function generate({ option = 2, frequency = '24', trade = true, dms, header = 'Alex Smith - Sales Consultant', mileage = '88551', vehicle = '2022 Example Model', tradeDescription = '2017 Example Trade', customerText = 'Doe, Jane (613) 555-1234 (Jane)', deposit = '$1,000.00', worksheet = 'financing' } = {}) {
     let html = '';
     let alert = '';
     let click;
@@ -23,7 +23,8 @@ function generate({ option = 2, frequency = '24', trade = true, dms, header = 'A
         cell('Sales Rep:', '', 'Alex Smith'),
         cell('Business Manager:', '', 'Taylor'),
         cell('Stock #', 'A123-NEW'),
-        cell('Current KM:', mileage)
+        cell('Current KM:', mileage),
+        cell('LESS: TRADE ALLOWANCE:', '$2,000.00')
     ];
     const controls = {
         optShow1: { checked: option === 1 },
@@ -65,7 +66,10 @@ function generate({ option = 2, frequency = '24', trade = true, dms, header = 'A
         querySelector: selector => selector === '[data-group="finance"] [data-choice="Lease"].on' && popupDoc.leaseSelected ? {} : null,
         addEventListener: (type, handler) => { listeners[type] = handler; }
     };
-    const window = { open: () => ({ document: popupDoc }) };
+    const window = {
+        location: { pathname: `/webasp/Sales/${worksheet}_worksheet.asp` },
+        open: () => ({ document: popupDoc })
+    };
     vm.runInNewContext(source, {
         document, window, Node: { TEXT_NODE: 3 },
         alert: message => { alert = message; }
@@ -107,6 +111,18 @@ assert.equal(summaryField(generate({ dms: 'DMS #' }).html, 'Customer #'), '');
 assert.equal(summaryField(generate({ dms: 'CMF # 123' }).html, 'Customer #'), '');
 assert.equal(summaryField(generate({ header: 'Jordan Lee - Business Manager' }).html, 'Desking Manager'), '');
 assert.equal(summaryField(generate({ customerText: 'Doe, Jane (Jane)' }).html, 'Customer'), 'Jane Doe');
+const cash = generate({ worksheet: 'cash', option: 0 });
+assert.equal(cash.alert, '');
+assert.match(cash.html, /class="cb on"[^>]*data-choice="Cash"/);
+assert.doesNotMatch(cash.html, /class="cb on"[^>]*data-choice="Purchase"/);
+assert.equal(summaryField(cash.html, 'Payment'), '');
+assert.equal(summaryField(cash.html, 'Trade Value Accepted'), '$2,000.00');
+assert.equal(summaryField(generate({ worksheet: 'cash', trade: false }).html, 'Trade Value Accepted'), '');
+const cashWithFinanceControls = generate({ worksheet: 'cash', option: 2 });
+assert.equal(summaryField(cashWithFinanceControls.html, 'Payment'), '');
+assert.doesNotMatch(cashWithFinanceControls.html, /class="cb on"[^>]*data-choice="semi-monthly"/);
+assert.match(selected.html, /class="cb on"[^>]*data-choice="Purchase"/);
+assert.doesNotMatch(selected.html, /class="cb on"[^>]*data-choice="Cash"/);
 assert.doesNotMatch(generate({ deposit: '$0.00' }).html, /data-choice-other>\$0\.00/);
 assert.match(selected.html, /Language:<span class="f"[^>]*data-skip-tab/);
 assert.equal((selected.html.match(/<div class="line">/g) || []).length, 1);
