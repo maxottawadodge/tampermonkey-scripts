@@ -1,4 +1,4 @@
-// Version: 1.11
+// Version: 1.12
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -68,6 +68,7 @@ function generate({ option = 2, frequency = '24', trade = true, dms, header = 'A
         querySelector: selector => selector === '[data-lease-section]' ? popupDoc.leaseSection :
             selector === '.toolbar button' ? { matches: name => name === '.toolbar button', focus() {} } :
             selector === '[data-group="finance"] [data-choice="Cash"].on' && popupDoc.cashSelected ? {} :
+            selector === '[data-group="finance"] [data-choice="Purchase"].on, [data-group="finance"] [data-choice="Lease"].on' && popupDoc.financeSelected ? {} :
             selector === '[data-group="finance"] [data-choice="Lease"].on' && popupDoc.leaseSelected ? {} : null,
         addEventListener: (type, handler) => { listeners[type] = handler; }
     };
@@ -284,6 +285,7 @@ function navField({ value = '', checkbox = false, leaseOnly = false, choiceOther
         matches: selector => selector === '.cb' ? checkbox :
             selector === 'input' || (selector === '.sheet [contenteditable="true"]' && !checkbox),
         closest: selector => selector === '[data-skip-on-cash]' ? (skipOnCash ? {} : null) : groupElement,
+        setAttribute() {},
         focus() { focused = this; }
     };
 }
@@ -373,6 +375,57 @@ const purchaseCheckbox = {
 };
 dispatch(selected, 'click', purchaseCheckbox);
 assert.equal(selected.popupDoc.leaseSection.hidden, true);
+
+function requiredWrapper(field, { type = 'field', financeOnly = false } = {}) {
+    const attributes = new Map([['data-required', type]]);
+    if (financeOnly) attributes.set('data-finance-required', '');
+    const classes = new Set();
+    const wrapper = {
+        matches: selector => selector === '[data-required]',
+        hasAttribute: name => attributes.has(name),
+        getAttribute: name => attributes.get(name),
+        setAttribute: (name, value) => attributes.set(name, value),
+        contains: element => element === field,
+        querySelector: selector => selector === '.f' || selector === '[data-choice-other]' ? field :
+            selector === '.cb.on' && wrapper.checked ? {} : null,
+        classList: { toggle: (name, on) => on ? classes.add(name) : classes.delete(name) },
+        classes
+    };
+    field.parentElement = wrapper;
+    return wrapper;
+}
+const required = navField();
+const requiredNext = navField();
+requiredNext.focus = () => { focused = requiredNext; selected.popupDoc.activeElement = requiredNext; };
+const requiredContainer = requiredWrapper(required);
+selected.popupDoc.navigation = [required, requiredNext];
+assert.equal(dispatch(selected, 'keydown', required, 'Tab'), true);
+assert.equal(requiredContainer.classes.has('required-missing'), true);
+required.value = 'Completed';
+dispatch(selected, 'input', required);
+assert.equal(requiredContainer.classes.has('required-missing'), false);
+required.value = '';
+dispatch(selected, 'keydown', required, 'Enter');
+assert.equal(requiredContainer.classes.has('required-missing'), true);
+
+const depositField = navField();
+const depositGroup = requiredWrapper(depositField, { type: 'group' });
+selected.popupDoc.navigation = [depositField, requiredNext];
+dispatch(selected, 'keydown', depositField, 'Tab');
+assert.equal(depositGroup.classes.has('required-missing'), true);
+depositField.value = '0';
+dispatch(selected, 'input', depositField);
+assert.equal(depositGroup.classes.has('required-missing'), false);
+
+const financeField = navField();
+const financeRequired = requiredWrapper(financeField, { financeOnly: true });
+selected.popupDoc.navigation = [financeField, requiredNext];
+selected.popupDoc.financeSelected = false;
+dispatch(selected, 'keydown', financeField, 'Tab');
+assert.equal(financeRequired.classes.has('required-missing'), false);
+selected.popupDoc.financeSelected = true;
+dispatch(selected, 'keydown', financeField, 'Tab');
+assert.equal(financeRequired.classes.has('required-missing'), true);
 const noOption = generate({ option: 0 });
 assert.equal(noOption.html, '');
 assert.match(noOption.alert, /Select exactly one finance option/);
