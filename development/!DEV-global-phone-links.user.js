@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV global phone links
 // @namespace    http://tampermonkey.net/
-// @version      1.18
+// @version      1.19
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-global-phone-links.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-global-phone-links.user.js
 // @description  Add click-to-call links and inline VIN actions
@@ -236,9 +236,7 @@
             if (button.dataset.globalCardComps === 'true') {
                 mileage = getDealershipMileage(button.closest('.carBoxOuter'));
             } else if (button.dataset.globalDetailComps === 'true') {
-                const mileageElement = [...document.querySelectorAll('.s-km')]
-                    .find(element => !element.closest('.carBoxOuter'));
-                mileage = parseMileage(mileageElement?.textContent);
+                mileage = getDetailMileage();
             }
             showVinComparables(button.dataset.vin, mileage);
         });
@@ -248,6 +246,21 @@
     function parseMileage(text) {
         const match = String(text || '').trim().match(/^([\d,\s]+)\s*KM\b/i);
         return match ? match[1].replace(/\D/g, '') : '';
+    }
+
+    // Used vehicle pages list "Odometer: 88,551 km" instead of using the .s-km element.
+    function getDetailMileage() {
+        const listed = [...document.querySelectorAll('.s-km')]
+            .find(element => !element.closest('.carBoxOuter'));
+        const fromList = parseMileage(listed?.textContent);
+        if (fromList) return fromList;
+
+        for (const element of document.querySelectorAll('span, li, div')) {
+            if (element.children.length) continue;
+            const match = (element.textContent || '').match(/^\s*Odometer:\s*([\d,\s]+)\s*km\b/i);
+            if (match) return match[1].replace(/\D/g, '');
+        }
+        return '';
     }
 
     function getDealershipMileage(card) {
