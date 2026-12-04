@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Financing Worksheet Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.4
+// @version      1.5
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from the DLS financing worksheet
@@ -113,10 +113,10 @@
     // Underlined, editable field so anything the worksheet doesn't hold can be typed before printing.
     const field = (value, width) =>
         `<span class="f" contenteditable="true" style="min-width:${width}px">${escapeHtml(value)}</span>`;
-    const box = (checked, label) =>
-        `<span class="cb${checked ? ' on' : ''}" onclick="this.classList.toggle('on')"></span>${label}`;
+    const box = (checked, label, keyboard = false) =>
+        `<span class="cb${checked ? ' on' : ''}"${keyboard ? ` tabindex="0" role="checkbox" aria-label="${label}" aria-checked="${checked}"` : ''} onclick="this.classList.toggle('on')${keyboard ? ";this.setAttribute('aria-checked',this.classList.contains('on'))" : ''}"></span>${label}`;
     const suggestField = (value, type, label, width) =>
-        `<span class="suggest-field" style="width:${width}px"><input class="f suggest-input" data-suggest="${type}" aria-label="${label}" autocomplete="off" value="${escapeHtml(value)}"><span class="suggestion" aria-hidden="true"><span class="suggestion-typed"></span><span class="suggestion-rest"></span></span></span>`;
+        `<span class="suggest-field" style="min-width:${width}px"><input class="f suggest-input" data-suggest="${type}" aria-label="${label}" autocomplete="off" value="${escapeHtml(value)}"><span class="suggest-size" aria-hidden="true"></span><span class="suggestion" aria-hidden="true" hidden><span class="suggestion-typed"></span><span class="suggestion-rest"></span><span class="suggestion-tip">ENTER</span></span></span>`;
 
     function setupSuggestions(doc) {
         const suggestions = {
@@ -137,8 +137,10 @@
         function update(input) {
             const wrapper = input.closest('.suggest-field');
             const candidate = completion(input);
+            wrapper.querySelector('.suggest-size').textContent = candidate || input.value || ' ';
             wrapper.querySelector('.suggestion-typed').textContent = input.value;
             wrapper.querySelector('.suggestion-rest').textContent = candidate.slice(input.value.length);
+            wrapper.querySelector('.suggestion').hidden = !candidate;
         }
         const inputForEvent = event => event.target?.matches?.('input[data-suggest]') ? event.target : null;
         for (const eventName of ['input', 'focusin', 'click', 'keyup']) {
@@ -150,21 +152,33 @@
         doc.addEventListener('focusout', event => {
             const input = inputForEvent(event);
             if (input && !isIncluded(input)) {
-                input.closest('.suggest-field').querySelector('.suggestion-rest').textContent = '';
+                const wrapper = input.closest('.suggest-field');
+                wrapper.querySelector('.suggestion').hidden = true;
+                wrapper.querySelector('.suggest-size').textContent = input.value || ' ';
             }
         });
         doc.addEventListener('keydown', event => {
+            if (event.target?.matches?.('.plates-row .cb[role="checkbox"]') &&
+                (event.key === 'Enter' || event.key === ' ')) {
+                event.preventDefault();
+                event.target.click();
+                return;
+            }
             const input = inputForEvent(event);
-            if (!input || (event.key !== 'Enter' && event.key !== 'Tab')) return;
+            if (!input || event.key !== 'Enter') return;
             const candidate = completion(input);
             if (candidate) {
                 input.value = candidate;
                 input.setSelectionRange(candidate.length, candidate.length);
                 update(input);
-                if (event.key === 'Enter') event.preventDefault();
+                event.preventDefault();
+            }
+            if (isIncluded(input) && input.value.trim().toUpperCase() === 'NOTHING ELSE') {
+                event.preventDefault();
+                doc.querySelector('.plates-row .cb')?.focus();
                 return;
             }
-            if (event.key === 'Enter' && isIncluded(input)) {
+            if (!candidate && isIncluded(input)) {
                 event.preventDefault();
                 const line = input.closest('.line');
                 line.insertAdjacentHTML('afterend', `<div class="line">${suggestField('', 'includedNext', 'Included in Deal', 500)}</div>`);
@@ -185,23 +199,27 @@
 <style>
 @page { size: letter; margin: 0; }
 * { box-sizing: border-box; }
-body { font-family: "Times New Roman", serif; font-size: 13px; margin: 0; color: #000; background: #e8e8e8; }
+body { font-family: "Times New Roman", serif; font-size: 13px; line-height: 1.35; margin: 0; color: #000; background: #e8e8e8; }
 .toolbar { width: 8.5in; max-width: 100%; margin: 8px auto; text-align: right; font-family: system-ui, sans-serif; }
 .toolbar button { font: 12px system-ui; padding: 6px 12px; cursor: pointer; }
 .sheet { width: 8.5in; min-height: 11in; margin: 0 auto; padding: 0.4in; background: #fff; }
 .heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .logo { width: 240px; height: auto; }
 h1 { font-size: 21px; text-decoration: underline; margin: 0; }
-.row { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px; flex-wrap: wrap; }
+.row { display: flex; align-items: baseline; gap: 10px; margin: 0 0 13px; flex-wrap: wrap; }
 .row > span { max-width: 100%; }
-.f { display: inline-block; max-width: 100%; overflow-wrap: anywhere; border-bottom: 1px solid #000; font-family: Arial, sans-serif; font-size: 13px; padding: 0 4px; min-height: 16px; text-transform: uppercase; outline: none; }
-.line { margin: 0 0 12px 100px; width: calc(100% - 100px); }
-.suggest-field { display: inline-block; position: relative; max-width: 100%; vertical-align: baseline; }
-.suggest-input { display: block; width: 100%; height: 16px; border: 0; border-bottom: 1px solid #000; border-radius: 0; background: transparent; color: #000; font: 13px/16px Arial, sans-serif; padding: 0 4px; }
-.suggestion { position: absolute; top: 0; left: 4px; pointer-events: none; font: 13px/16px Arial, sans-serif; text-transform: uppercase; white-space: pre; }
+.f { display: inline-block; max-width: 100%; overflow-wrap: anywhere; border-bottom: 1px solid #000; font-family: Arial, sans-serif; font-size: 13px; padding: 0 4px; min-height: 19px; text-transform: uppercase; outline: none; }
+.line { margin: 0 0 15px 100px; width: calc(100% - 100px); }
+.suggest-field { display: inline-grid; grid-template-columns: minmax(0, 1fr); position: relative; max-width: 100%; vertical-align: baseline; }
+.suggest-input, .suggest-size { grid-area: 1 / 1; font: 13px/19px Arial, sans-serif; padding: 0 4px; text-transform: uppercase; }
+.suggest-size { visibility: hidden; white-space: pre; }
+.suggest-input { display: block; width: 100%; min-width: 0; height: 19px; border: 0; border-bottom: 1px solid #000; border-radius: 0; background: transparent; color: #000; }
+.suggestion { position: absolute; top: 0; left: 4px; pointer-events: none; font: 13px/19px Arial, sans-serif; text-transform: uppercase; white-space: pre; }
 .suggestion-typed { visibility: hidden; }
 .suggestion-rest { color: #999; }
-.line .suggest-field { display: block; width: 100% !important; }
+.suggestion-tip { display: none; position: absolute; right: 0; bottom: 100%; border: 1px solid #aaa; border-radius: 3px; padding: 0 3px; background: #fff; color: #555; font: 600 9px/14px system-ui, sans-serif; }
+.suggest-field:focus-within .suggestion-tip { display: block; }
+.line .suggest-field { display: grid; width: 100%; }
 .cb { display: inline-block; width: 13px; height: 13px; border: 1px solid #000; margin: 0 3px 0 5px; vertical-align: middle; cursor: pointer; }
 .cb.on::after { content: "\\2713"; display: block; font-size: 13px; line-height: 12px; text-align: center; }
 .small { font-size: 11px; }
@@ -229,7 +247,7 @@ p { margin: 10px 0; }
 <div class="row"><span>Deposit:${box(depositValue === 1000, '$1,000')}${box(depositValue === 2000, '$2,000')}${box(depositValue === 3000, '$3,000')}</span><span>Other:${field(otherDeposit, 90)}</span></div>
 <div class="row"><span>Included in Deal:</span></div>
 ${included}
-<div class="row"><span>Plates:${box(false, 'New')}${box(false, 'Transfer')}</span><span>${box(false, 'Ontario')}${box(false, 'Quebec')}</span><span>Other${field('', 90)}</span></div>
+<div class="row plates-row"><span>Plates:${box(false, 'New', true)}${box(false, 'Transfer', true)}</span><span>${box(false, 'Ontario', true)}${box(false, 'Quebec', true)}</span><span>Other${field('', 90)}</span></div>
 <div class="sigs"><div style="flex:1"><div class="sig">X</div><div class="small">Customer Signature</div></div><div style="flex:1"><div class="sig">X</div><div class="small">Sales Manager Signature</div></div></div>
 <div class="cut"></div>
 <div>Amount to collect:</div>

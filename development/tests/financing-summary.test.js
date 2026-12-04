@@ -1,4 +1,4 @@
-// Version: 1.3
+// Version: 1.4
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -62,6 +62,8 @@ function generate({ option = 2, frequency = '24', trade = true, dms, header = 'A
     const popupDoc = {
         open() {}, write: value => { html = value; }, close() {},
         querySelectorAll: () => [],
+        querySelector: selector => selector === '.plates-row .cb'
+            ? { focus: () => { popupDoc.plateFocused = true; } } : null,
         addEventListener: (type, handler) => { listeners[type] = handler; }
     };
     const window = { open: () => ({ document: popupDoc }) };
@@ -111,7 +113,12 @@ assert.match(selected.html, /@media print \{ \.toolbar, \.suggestion \{ display:
 function suggestionInput(type, value = '') {
     const typed = { textContent: '' };
     const rest = { textContent: '' };
-    const wrapper = { querySelector: selector => selector === '.suggestion-typed' ? typed : rest };
+    const size = { textContent: '' };
+    const suggestion = { hidden: true };
+    const wrapper = { querySelector: selector => ({
+        '.suggestion-typed': typed, '.suggestion-rest': rest,
+        '.suggest-size': size, '.suggestion': suggestion
+    })[selector] };
     const line = {
         insertAdjacentHTML(position, html) {
             this.inserted = html;
@@ -123,7 +130,7 @@ function suggestionInput(type, value = '') {
         matches: selector => selector === 'input[data-suggest]',
         closest: selector => selector === '.line' ? line : wrapper,
         setSelectionRange(start, end) { this.selectionStart = start; this.selectionEnd = end; },
-        typed, rest, line
+        typed, rest, size, suggestion, line
     };
 }
 function dispatch(fixture, type, input, key) {
@@ -135,9 +142,18 @@ function dispatch(fixture, type, input, key) {
 const managerInput = suggestionInput('manager', 'j');
 dispatch(selected, 'input', managerInput);
 assert.equal(managerInput.rest.textContent, 'osianne Chevrier');
+assert.equal(managerInput.size.textContent, 'Josianne Chevrier');
+assert.equal(managerInput.suggestion.hidden, false);
 assert.equal(dispatch(selected, 'keydown', managerInput, 'Tab'), false);
+assert.equal(managerInput.value, 'j');
+dispatch(selected, 'focusout', managerInput);
+assert.equal(managerInput.size.textContent, 'j');
+assert.equal(managerInput.suggestion.hidden, true);
+dispatch(selected, 'focusin', managerInput);
+assert.equal(dispatch(selected, 'keydown', managerInput, 'Enter'), true);
 assert.equal(managerInput.value, 'Josianne Chevrier');
 assert.equal(managerInput.rest.textContent, '');
+assert.equal(managerInput.suggestion.hidden, true);
 const unmatchedManager = suggestionInput('manager', 'Z');
 dispatch(selected, 'input', unmatchedManager);
 assert.equal(unmatchedManager.rest.textContent, '');
@@ -163,8 +179,22 @@ assert.match(customLine.line.inserted, /data-suggest="includedNext"/);
 const nextInput = suggestionInput('includedNext');
 dispatch(selected, 'focusin', nextInput);
 assert.equal(nextInput.rest.textContent, 'NOTHING ELSE');
-dispatch(selected, 'keydown', nextInput, 'Enter');
+assert.equal(dispatch(selected, 'keydown', nextInput, 'Enter'), true);
 assert.equal(nextInput.value, 'NOTHING ELSE');
+assert.equal(selected.popupDoc.plateFocused, true);
+assert.equal(nextInput.line.inserted, undefined);
+selected.popupDoc.plateFocused = false;
+assert.equal(dispatch(selected, 'keydown', nextInput, 'Enter'), true);
+assert.equal(selected.popupDoc.plateFocused, true);
+assert.equal(nextInput.line.inserted, undefined);
+let plateClicks = 0;
+const plate = {
+    matches: selector => selector === '.plates-row .cb[role="checkbox"]',
+    click() { plateClicks++; }
+};
+assert.equal(dispatch(selected, 'keydown', plate, ' '), true);
+assert.equal(dispatch(selected, 'keydown', plate, 'Enter'), true);
+assert.equal(plateClicks, 2);
 const noOption = generate({ option: 0 });
 assert.equal(noOption.html, '');
 assert.match(noOption.alert, /Select exactly one finance option/);
