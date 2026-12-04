@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Vehicle Purchase Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.9
+// @version      1.10
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from DLS cash or financing worksheets
@@ -142,7 +142,7 @@
         const isIncluded = input => input.dataset.suggest.startsWith('included');
         function completion(input) {
             const value = input.value;
-            if (!isIncluded(input) && (!value || doc.activeElement !== input)) return '';
+            if (doc.activeElement !== input || (!isIncluded(input) && !value)) return '';
             if (doc.activeElement === input &&
                 (input.selectionStart !== value.length || input.selectionEnd !== value.length)) return '';
             return suggestions[input.dataset.suggest].find(candidate =>
@@ -197,7 +197,7 @@
         }
         doc.addEventListener('focusout', event => {
             const input = inputForEvent(event);
-            if (input && !isIncluded(input)) {
+            if (input) {
                 const wrapper = input.closest('.suggest-field');
                 wrapper.querySelector('.suggestion').hidden = true;
                 wrapper.querySelector('.suggest-size').textContent = input.value || ' ';
@@ -248,8 +248,11 @@
             }
             checkbox.classList.toggle('on', checked);
             checkbox.setAttribute('aria-checked', String(checked));
+            doc.querySelector('[data-lease-section]').hidden =
+                !doc.querySelector('[data-group="finance"] [data-choice="Lease"].on');
         });
         doc.querySelectorAll('input[data-suggest]').forEach(update);
+        focusNextEmpty(doc.querySelector('.toolbar button'));
     }
 
     function buildHtml(data) {
@@ -305,7 +308,7 @@ p { margin: 10px 0; }
 <div class="row"><span>Customer:${field(data.customer, 215)}</span><span>Email Address:${field(data.email, 200)}</span></div>
 <div class="row"><span>F&amp;I:${suggestField(data.fi, 'fi', 'F&I', 110)}</span><span>Customer #:${field(data.customerNumber, 80)}</span><span>Stock #:${field(data.stock, 80)}</span><span>Language:${field(data.language, 75, ' data-skip-tab')}</span></div>
 <div class="row"><span>Vehicle (year/make/model):${field(data.vehicle, 270)}</span><span>Mileage:${field(data.mileage, 85)} KM</span></div>
-<div class="row"><span class="choice-group" data-group="finance">Term:${box(!data.cash && !data.lease && !!data.term, 'Purchase')}${box(data.lease, 'Lease')}${field(data.term, 40)} months or ${box(data.cash, 'Cash')}</span><span>Km Allowed:${field(data.kmAllowed, 90, ' data-lease-only')}</span></div>
+<div class="row"><span class="choice-group" data-group="finance">Term:${box(!data.cash && !data.lease && !!data.term, 'Purchase')}${box(data.lease, 'Lease')}${field(data.term, 40)} months or ${box(data.cash, 'Cash')}</span><span data-lease-section${data.lease ? '' : ' hidden'}>Km Allowed:${field(data.kmAllowed, 90, ' data-lease-only')}</span></div>
 <div class="row"><span>Payment:${field(data.payment, 95)}</span><span><span class="choice-group" data-group="frequency">${box(data.frequency === 'weekly', 'weekly')}${box(data.frequency === 'biweekly', 'bi-weekly')}${box(data.frequency === 'semimonthly', 'semi-monthly')}${box(data.frequency === 'monthly', 'monthly')}</span> (Incl. Taxes)</span><span>Due on Delivery:${field('', 80)}</span></div>
 <div class="row"><span>Trade (year/make/model):${field(data.tradeVehicle, 240)}</span><span>Mileage:${field(data.tradeMileage, 90)} KM</span></div>
 <div class="row"><span>Trade Value Accepted:${field(data.tradeValue, 160)}</span><span>Lien/Bank:${field(data.lien, 140)}</span></div>
@@ -336,6 +339,7 @@ ${included}
         popup.document.open();
         popup.document.write(buildHtml(data));
         popup.document.close();
+        popup.focus();
         setupSuggestions(popup.document);
     }
 

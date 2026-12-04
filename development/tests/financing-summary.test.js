@@ -1,4 +1,4 @@
-// Version: 1.8
+// Version: 1.9
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(path.join(__dirname, '../!DEV-financing-summary.user.js'), 'utf8');
 
-function generate({ option = 2, frequency = '24', trade = true, dms, header = 'Alex Smith - Sales Consultant', mileage = '88551', vehicle = '2022 Example Model', tradeDescription = '2017 Example Trade', customerText = 'Doe, Jane (613) 555-1234 (Jane)', deposit = '$1,000.00', worksheet = 'financing' } = {}) {
+function generate({ option = 2, frequency = '24', trade = true, dms, header = 'Alex Smith - Sales Consultant', mileage = '88551', vehicle = '2022 Example Model', tradeDescription = '2017 Example Trade', customerText = 'Doe, Jane (613) 555-1234 (Jane)', deposit = '$1,000.00', worksheet = 'financing', initialNavigation = [] } = {}) {
     let html = '';
     let alert = '';
     let click;
@@ -61,14 +61,18 @@ function generate({ option = 2, frequency = '24', trade = true, dms, header = 'A
     };
     const listeners = {};
     const popupDoc = {
+        navigation: initialNavigation,
+        leaseSection: { hidden: true },
         open() {}, write: value => { html = value; }, close() {},
         querySelectorAll: selector => selector.startsWith('.sheet ') ? popupDoc.navigation || [] : [],
-        querySelector: selector => selector === '[data-group="finance"] [data-choice="Lease"].on' && popupDoc.leaseSelected ? {} : null,
+        querySelector: selector => selector === '[data-lease-section]' ? popupDoc.leaseSection :
+            selector === '.toolbar button' ? { matches: name => name === '.toolbar button', focus() {} } :
+            selector === '[data-group="finance"] [data-choice="Lease"].on' && popupDoc.leaseSelected ? {} : null,
         addEventListener: (type, handler) => { listeners[type] = handler; }
     };
     const window = {
         location: { pathname: `/webasp/Sales/${worksheet}_worksheet.asp` },
-        open: () => ({ document: popupDoc })
+        open: () => ({ document: popupDoc, focus() {} })
     };
     vm.runInNewContext(source, {
         document, window, Node: { TEXT_NODE: 3 },
@@ -125,6 +129,7 @@ assert.match(selected.html, /class="cb on"[^>]*data-choice="Purchase"/);
 assert.doesNotMatch(selected.html, /class="cb on"[^>]*data-choice="Cash"/);
 assert.doesNotMatch(generate({ deposit: '$0.00' }).html, /data-choice-other>\$0\.00/);
 assert.match(selected.html, /Language:<span class="f"[^>]*data-skip-tab/);
+assert.match(selected.html, /<span data-lease-section hidden>Km Allowed:/);
 assert.equal((selected.html.match(/<div class="line">/g) || []).length, 1);
 assert.match(selected.html, /@media print \{ \.toolbar, \.suggestion \{ display: none; \}/);
 
@@ -183,8 +188,13 @@ assert.equal(fiInput.rest.textContent, 'llan Garner');
 assert.equal(dispatch(selected, 'keydown', fiInput, 'Enter'), true);
 assert.equal(fiInput.value, 'Allan Garner');
 const includedInput = suggestionInput('includedFirst');
+assert.equal(includedInput.suggestion.hidden, true);
 dispatch(selected, 'focusin', includedInput);
 assert.equal(includedInput.rest.textContent, 'CLEAN, SAFETY, FULL TANK');
+assert.equal(includedInput.suggestion.hidden, false);
+dispatch(selected, 'focusout', includedInput);
+assert.equal(includedInput.suggestion.hidden, true);
+dispatch(selected, 'focusin', includedInput);
 assert.equal(dispatch(selected, 'keydown', includedInput, 'Enter'), true);
 assert.equal(includedInput.value, 'CLEAN, SAFETY, FULL TANK');
 assert.match(includedInput.line.inserted, /data-suggest="includedNext"/);
@@ -282,6 +292,8 @@ const other = navField({ choiceOther: true, groupElement: group });
 const leaseKm = navField({ leaseOnly: true });
 const language = navField({ skipTab: true });
 const blank = navField();
+generate({ initialNavigation: [filled, language, blank] });
+assert.equal(focused, blank);
 selected.popupDoc.navigation = [origin, filled, language, choice, other, leaseKm, blank];
 assert.equal(dispatch(selected, 'keydown', origin, 'Tab'), true);
 assert.equal(focused, blank);
@@ -301,6 +313,33 @@ assert.equal(focused, leaseKm);
 const toolbar = { matches: selector => selector === '.toolbar button' };
 dispatch(selected, 'keydown', toolbar, 'Tab');
 assert.equal(focused, origin);
+
+let leaseOn = false;
+const financeGroup = {
+    querySelectorAll: () => leaseOn ? [leaseCheckbox] : []
+};
+const leaseCheckbox = {
+    matches: selector => selector === '.cb[role="checkbox"]',
+    closest: () => financeGroup,
+    classList: {
+        contains: () => leaseOn,
+        toggle: (name, checked) => { leaseOn = checked; selected.popupDoc.leaseSelected = checked; },
+        remove: () => { leaseOn = false; selected.popupDoc.leaseSelected = false; }
+    },
+    setAttribute() {}
+};
+selected.popupDoc.leaseSelected = false;
+dispatch(selected, 'click', leaseCheckbox);
+assert.equal(selected.popupDoc.leaseSection.hidden, false);
+dispatch(selected, 'click', leaseCheckbox);
+assert.equal(selected.popupDoc.leaseSection.hidden, true);
+dispatch(selected, 'click', leaseCheckbox);
+const purchaseCheckbox = {
+    ...leaseCheckbox,
+    classList: { contains: () => false, toggle() {} }
+};
+dispatch(selected, 'click', purchaseCheckbox);
+assert.equal(selected.popupDoc.leaseSection.hidden, true);
 const noOption = generate({ option: 0 });
 assert.equal(noOption.html, '');
 assert.match(noOption.alert, /Select exactly one finance option/);
