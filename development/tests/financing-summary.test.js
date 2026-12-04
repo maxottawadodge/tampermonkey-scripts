@@ -1,4 +1,4 @@
-// Version: 1.6
+// Version: 1.7
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -108,6 +108,7 @@ assert.equal(summaryField(generate({ dms: 'CMF # 123' }).html, 'Customer #'), ''
 assert.equal(summaryField(generate({ header: 'Jordan Lee - Business Manager' }).html, 'Desking Manager'), '');
 assert.equal(summaryField(generate({ customerText: 'Doe, Jane (Jane)' }).html, 'Customer'), 'Jane Doe');
 assert.doesNotMatch(generate({ deposit: '$0.00' }).html, /data-choice-other>\$0\.00/);
+assert.match(selected.html, /Language:<span class="f"[^>]*data-skip-tab/);
 assert.equal((selected.html.match(/<div class="line">/g) || []).length, 1);
 assert.match(selected.html, /@media print \{ \.toolbar, \.suggestion \{ display: none; \}/);
 
@@ -170,7 +171,6 @@ dispatch(selected, 'focusin', includedInput);
 assert.equal(includedInput.rest.textContent, 'CLEAN, SAFETY, FULL TANK');
 assert.equal(dispatch(selected, 'keydown', includedInput, 'Enter'), true);
 assert.equal(includedInput.value, 'CLEAN, SAFETY, FULL TANK');
-assert.equal(dispatch(selected, 'keydown', includedInput, 'Enter'), true);
 assert.match(includedInput.line.inserted, /data-suggest="includedNext"/);
 assert.equal(includedInput.line.focused, true);
 const customLine = suggestionInput('includedFirst', 'CUSTOM ACCESSORY');
@@ -188,7 +188,20 @@ for (const type of ['includedFirst', 'includedNext']) {
         assert.equal(input.rest.textContent, expected.slice(prefix.length));
         assert.equal(dispatch(selected, 'keydown', input, 'Enter'), true);
         assert.equal(input.value, expected);
+        assert.match(input.line.inserted, /data-suggest="includedNext"/);
     }
+}
+for (const [prefix, expected] of [
+    ['alb', 'Alberta'], ['brit', 'British Columbia'], ['man', 'Manitoba'],
+    ['new b', 'New Brunswick'], ['newf', 'Newfoundland and Labrador'],
+    ['nova', 'Nova Scotia'], ['prince', 'Prince Edward Island'], ['sas', 'Saskatchewan'],
+    ['north', 'Northwest Territories'], ['nun', 'Nunavut'], ['yuk', 'Yukon']
+]) {
+    const input = suggestionInput('province', prefix);
+    dispatch(selected, 'input', input);
+    assert.equal(input.rest.textContent, expected.slice(prefix.length));
+    assert.equal(dispatch(selected, 'keydown', input, 'Enter'), true);
+    assert.equal(input.value, expected);
 }
 const nextInput = suggestionInput('includedNext');
 const emptyPlate = {
@@ -213,8 +226,19 @@ const plate = {
     matches: selector => selector === '.cb[role="checkbox"]',
     click() { plateClicks++; }
 };
+let movedFromPlate = false;
+const afterPlate = {
+    hasAttribute: () => false,
+    matches: () => false,
+    closest: () => null,
+    focus() { movedFromPlate = true; }
+};
+selected.popupDoc.navigation = [plate, afterPlate];
 assert.equal(dispatch(selected, 'keydown', plate, ' '), true);
+assert.equal(movedFromPlate, true);
+movedFromPlate = false;
 assert.equal(dispatch(selected, 'keydown', plate, 'Enter'), true);
+assert.equal(movedFromPlate, true);
 assert.equal(plateClicks, 2);
 
 let focused;
@@ -223,13 +247,13 @@ const group = {
     other: '',
     querySelector(selector) {
         return selector === '.cb.on' ? (this.selected ? {} : null) :
-            selector === '[data-choice-other]' ? { textContent: this.other } : null;
+            selector === '[data-choice-other]' ? { matches: name => name === 'input', value: this.other } : null;
     }
 };
-function navField({ value = '', checkbox = false, leaseOnly = false, choiceOther = false, groupElement = null } = {}) {
+function navField({ value = '', checkbox = false, leaseOnly = false, choiceOther = false, skipTab = false, groupElement = null } = {}) {
     return {
         value, textContent: value,
-        hasAttribute: name => name === 'data-lease-only' ? leaseOnly : name === 'data-choice-other' && choiceOther,
+        hasAttribute: name => name === 'data-skip-tab' ? skipTab : name === 'data-lease-only' ? leaseOnly : name === 'data-choice-other' && choiceOther,
         matches: selector => selector === '.cb' ? checkbox : selector === 'input',
         closest: () => groupElement,
         focus() { focused = this; }
@@ -240,8 +264,9 @@ const filled = navField({ value: 'FILLED' });
 const choice = navField({ checkbox: true, groupElement: group });
 const other = navField({ choiceOther: true, groupElement: group });
 const leaseKm = navField({ leaseOnly: true });
+const language = navField({ skipTab: true });
 const blank = navField();
-selected.popupDoc.navigation = [origin, filled, choice, other, leaseKm, blank];
+selected.popupDoc.navigation = [origin, filled, language, choice, other, leaseKm, blank];
 assert.equal(dispatch(selected, 'keydown', origin, 'Tab'), true);
 assert.equal(focused, blank);
 selected.popupDoc.leaseSelected = true;
