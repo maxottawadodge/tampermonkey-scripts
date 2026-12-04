@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vehicle Purchase Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.14
+// @version      1.19
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from DLS cash or financing worksheets
@@ -81,6 +81,7 @@
         const vehicle = clean(stockCell?.closest('tr')?.previousElementSibling?.cells[0]?.textContent);
         const tradeLink = document.querySelector('a[href*="TradeInformation.asp"]');
         const trade = clean(tradeLink?.closest('tr')?.nextElementSibling?.cells[0]?.textContent);
+        const noTrade = /^no trade$/i.test(trade);
         const frequencies = { '12': 'monthly', '24': 'semimonthly', '26': 'biweekly', '52': 'weekly' };
         return {
             date: new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }).toUpperCase(),
@@ -101,10 +102,10 @@
             payment: money(optionValue('txtPay')),
             frequency: frequencies[optionValue('cmbPmtsYear')] || '',
             tradeVehicle: trade.toUpperCase(),
-            tradeMileage: '',
-            tradeValue: trade ? (cash ? valueAfterLabel('LESS: TRADE ALLOWANCE') :
+            tradeMileage: noTrade ? 'N/A' : '',
+            tradeValue: noTrade ? 'N/A' : trade ? (cash ? valueAfterLabel('LESS: TRADE ALLOWANCE') :
                 clean(document.querySelector('[data-bind="textCurrency: trade.tradeAllowance"]')?.textContent)) : '',
-            lien: '',
+            lien: noTrade ? 'N/A' : '',
             deposit: clean(document.getElementById('tdMultipleDeposit')?.textContent),
             optionSelected: cash || option !== null
         };
@@ -123,31 +124,43 @@
     const suggestField = (value, type, label, width, attributes = '') =>
         `<span class="suggest-field" style="min-width:${width}px"><input class="f suggest-input" data-suggest="${type}" aria-label="${label}" autocomplete="off" value="${escapeHtml(value)}"${attributes}><span class="suggest-size" aria-hidden="true"></span><span class="suggestion" aria-hidden="true" hidden><span class="suggestion-typed"></span><span class="suggestion-rest"></span><span class="suggestion-tip">ENTER</span></span><span class="suggestion-list" aria-hidden="true" hidden></span></span>`;
 
-    function setupSuggestions(doc) {
+    function setupSuggestions(doc, data = {}) {
+        const sorted = list => [...list].sort((a, b) => a.localeCompare(b));
         const includedSuggestions = [
             'UNDERCOAT', 'WINTER TIRES', 'ALL SEASON TIRES', 'STEEL RIMS',
             'RIMS', 'SOFT TOP', 'SIDE STEPS', 'TONNEAU COVER', 'TONNEAU COVER (ROLL-UP)',
             'TONNEAU COVER (SOFT TRI-FOLD)', 'TONNEAU COVER (HARD TRI-FOLD)',
-            'TONNEAU COVER (RETRACTABLE)', 'LINE-X', 'HEATED SEATS'
+            'TONNEAU COVER (RETRACTABLE)', 'LINE-X', 'HEATED SEATS', 'CLEAN, FULL TANK',
+            'SOUND SYSTEM', 'STEREO HEADUNIT (CARPLAY/ANDROID AUTO)', 'GRAVEL GUARD', 'KROWN',
+            'CLEAN, SAFETY, FULL TANK'
         ];
+        const year = Number(String(data.vehicle || '').match(/^\d{4}\b/)?.[0]);
+        const currentYear = new Date().getFullYear();
+        const firstDefault = year === currentYear || year === currentYear + 1 ?
+            'CLEAN, FULL TANK' : 'CLEAN, SAFETY, FULL TANK';
+        // The default first choice stays on top, and everything else is alphabetical.
         const suggestions = {
-            manager: ['Josianne Chevrier', 'Michael Gervais'],
-            fi: ['Joe Conte', 'Allan Garner'],
-            province: [
+            manager: sorted(['Josianne Chevrier', 'Michael Gervais']),
+            fi: sorted(['Joe Conte', 'Allan Garner']),
+            province: sorted([
                 'Alberta', 'British Columbia', 'Manitoba', 'New Brunswick',
                 'Newfoundland and Labrador', 'Nova Scotia', 'Prince Edward Island',
                 'Saskatchewan', 'Northwest Territories', 'Nunavut', 'Yukon'
-            ],
-            includedFirst: ['CLEAN, SAFETY, FULL TANK', ...includedSuggestions],
-            includedNext: ['NOTHING ELSE', ...includedSuggestions]
+            ]),
+            includedFirst: [firstDefault, ...sorted(includedSuggestions.filter(item => item !== firstDefault))],
+            includedNext: sorted(includedSuggestions)
         };
         const isIncluded = input => input.dataset.suggest.startsWith('included');
+        // Matches anywhere in the text; those starting with the typed text come first.
         function candidates(input) {
             const value = input.value;
-            if (doc.activeElement !== input || (!isIncluded(input) && !value)) return [];
+            if (doc.activeElement !== input || (input.dataset.suggest !== 'includedFirst' && !value)) return [];
             if (input.selectionStart !== value.length || input.selectionEnd !== value.length) return [];
-            return suggestions[input.dataset.suggest].filter(candidate =>
-                candidate.length > value.length && candidate.toLowerCase().startsWith(value.toLowerCase()));
+            const typed = value.toLowerCase();
+            const matches = suggestions[input.dataset.suggest].filter(candidate =>
+                candidate.length > value.length && candidate.toLowerCase().includes(typed));
+            const starts = match => match.toLowerCase().startsWith(typed);
+            return [...matches.filter(starts), ...matches.filter(match => !starts(match))];
         }
         function completion(input) {
             const matches = candidates(input);
@@ -157,16 +170,18 @@
             const wrapper = input.closest('.suggest-field');
             const matches = candidates(input);
             const candidate = matches[Number(input.dataset.pick) || 0] || matches[0] || '';
-            wrapper.querySelector('.suggest-size').textContent = candidate || input.value || ' ';
+            const inline = candidate.toLowerCase().startsWith(input.value.toLowerCase());
+            wrapper.querySelector('.suggest-size').textContent = (inline && candidate) || input.value || ' ';
             wrapper.querySelector('.suggestion-typed').textContent = input.value;
-            wrapper.querySelector('.suggestion-rest').textContent = candidate.slice(input.value.length);
-            wrapper.querySelector('.suggestion').hidden = !candidate;
+            wrapper.querySelector('.suggestion-rest').textContent = inline ? candidate.slice(input.value.length) : '';
+            wrapper.querySelector('.suggestion').hidden = !candidate || !inline;
             const list = wrapper.querySelector('.suggestion-list');
             if (list) {
-                const others = matches.filter(match => match !== candidate);
-                list.innerHTML = others.map(match =>
-                    `<span class="suggestion-item" data-value="${escapeHtml(match)}">${escapeHtml(match)}</span>`).join('');
-                list.hidden = !others.length;
+                // A match that doesn't start with the typed text can't be shown inline, so it stays highlighted in the list.
+                const shown = inline ? matches.filter(match => match !== candidate) : matches;
+                list.innerHTML = shown.map(match =>
+                    `<span class="suggestion-item${match === candidate ? ' active' : ''}" data-value="${escapeHtml(match)}">${escapeHtml(match)}</span>`).join('');
+                list.hidden = !shown.length;
             }
         }
         function resetPick(input) {
@@ -212,7 +227,7 @@
             });
         }
         function emptyField(element) {
-            if (element.hasAttribute('data-skip-tab')) return false;
+            if (element.hasAttribute('data-skip-tab') || element.closest('[data-skip-tab-group]')) return false;
             if (element.closest('[data-skip-on-cash]') &&
                 doc.querySelector('[data-group="finance"] [data-choice="Cash"].on')) return false;
             if (element.hasAttribute('data-lease-only') &&
@@ -269,7 +284,7 @@
             }
         });
         function commit(input) {
-            if (!isIncluded(input) || input.value.trim().toUpperCase() === 'NOTHING ELSE') {
+            if (!isIncluded(input) || !input.value.trim()) {
                 moveNext(input);
                 return;
             }
@@ -364,6 +379,7 @@
 body { font-family: "Times New Roman", serif; font-size: 13px; line-height: 1.35; margin: 0; color: #000; background: #e8e8e8; }
 .toolbar { width: 8.5in; max-width: 100%; margin: 8px auto; text-align: right; font-family: system-ui, sans-serif; }
 .toolbar button { font: 12px system-ui; padding: 6px 12px; cursor: pointer; }
+.toolbar button:focus { background: #2e9d3f; color: #fff; border: 1px solid #1b6e28; outline: 3px solid #2e9d3f; outline-offset: 2px; }
 .sheet { width: 8.5in; min-height: 11in; margin: 0 auto; padding: 0.4in; background: #fff; }
 .heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .logo { width: 240px; height: auto; }
@@ -381,10 +397,11 @@ h1 { font-size: 21px; text-decoration: underline; margin: 0; }
 .suggestion-rest { color: #999; }
 .suggestion-tip { display: none; position: absolute; right: 0; bottom: 100%; border: 1px solid #aaa; border-radius: 3px; padding: 0 3px; background: #fff; color: #555; font: 600 9px/14px system-ui, sans-serif; }
 .suggest-field:focus-within .suggestion-tip { display: block; }
+.nothing-else { border-bottom: 1px solid #000; padding: 0 4px; font: 13px/19px Arial, sans-serif; }
 .suggestion-list { position: absolute; top: 100%; left: 0; z-index: 5; min-width: 100%; background: #fff; border: 1px solid #bbb; box-shadow: 0 2px 6px rgba(0,0,0,.2); font: 13px/19px Arial, sans-serif; text-transform: uppercase; white-space: nowrap; }
 .suggestion-list[hidden] { display: none; }
 .suggestion-item { display: block; padding: 0 6px; color: #555; cursor: pointer; }
-.suggestion-item:hover { background: #e6f0fa; }
+.suggestion-item:hover, .suggestion-item.active { background: #e6f0fa; }
 .line .suggest-field { display: grid; width: 100%; }
 .choice-group { display: inline-block; background: #f5f5f5; border-radius: 3px; padding: 2px 4px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .f:focus-visible, .cb:focus-visible { outline: 1px solid #0064bd; }
@@ -417,12 +434,15 @@ p { margin: 10px 0; }
 <div data-required="included">
 <div class="row"><span>Included in Deal:</span></div>
 ${included}
+<div class="line nothing-else">NOTHING ELSE</div>
 </div>
+<div data-skip-tab-group>
 <div class="row plates-row"><span class="choice-group" data-group="plates" data-required="group">Plates:${box(false, 'New')}${box(false, 'Transfer')}</span><span class="choice-group" data-group="province" data-required="group">${box(false, 'Ontario')}${box(false, 'Quebec')} Other${suggestField('', 'province', 'Other province or territory', 90, ' data-choice-other')}</span></div>
 <div class="sigs"><div style="flex:1"><div class="sig">X</div><div class="small">Customer Signature</div></div><div style="flex:1"><div class="sig">X</div><div class="small">Sales Manager Signature</div></div></div>
 <div class="cut"></div>
 <div>Amount to collect:</div>
 <div class="collect"><span>${field('', 90)}<div class="small">Licencing</div></span>+<span>${field('', 90)}<div class="small">1st payment</div></span>+<span>${field('', 90)}<div class="small">Other</div></span>-<span>${field('', 90)}<div class="small">Deposit</div></span>=<span>${field('', 90)}<div class="small">Total</div></span></div>
+</div>
 </main>
 </body></html>`;
     }
@@ -442,7 +462,7 @@ ${included}
         popup.document.write(buildHtml(data));
         popup.document.close();
         popup.focus();
-        setupSuggestions(popup.document);
+        setupSuggestions(popup.document, data);
     }
 
     const button = document.createElement('button');
