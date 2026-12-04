@@ -1,4 +1,4 @@
-// Version: 1.15
+// Version: 1.16
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -231,7 +231,8 @@ lastInput.closest = selector => selector === '.line' ? lastInput.line : { queryS
     '.suggestion': lastInput.suggestion, '.suggestion-list': lastList })[selector] };
 dispatch(selected, 'input', lastInput);
 const lastValues = [...lastList.innerHTML.matchAll(/data-value="([^"]+)"/g)].map(match => match[1]);
-assert.equal(lastValues[lastValues.length - 1], 'NOTHING ELSE');
+assert.ok(!lastValues.includes('NOTHING ELSE'));
+assert.match(selected.html, /<\/div>\s*<div class="line nothing-else">NOTHING ELSE<\/div>\s*<\/div>/);
 const emptyFirst = suggestionInput('includedFirst');
 dispatch(selected, 'focusin', emptyFirst);
 dispatch(selected, 'keydown', emptyFirst, 'ArrowDown');
@@ -291,7 +292,7 @@ for (const [prefix, expected] of [
     assert.equal(dispatch(selected, 'keydown', input, 'Enter'), true);
     assert.equal(input.value, expected);
 }
-const nextInput = suggestionInput('includedNext', 'nothing');
+const nextInput = suggestionInput('includedNext');
 const emptyPlate = {
     hasAttribute: () => false,
     matches: selector => selector === '.cb',
@@ -300,9 +301,10 @@ const emptyPlate = {
 };
 selected.popupDoc.navigation = [nextInput, emptyPlate];
 dispatch(selected, 'focusin', nextInput);
-assert.equal(nextInput.rest.textContent, ' ELSE');
+assert.equal(nextInput.rest.textContent, '');
+assert.equal(nextInput.suggestion.hidden, true);
 assert.equal(dispatch(selected, 'keydown', nextInput, 'Enter'), true);
-assert.equal(nextInput.value, 'NOTHING ELSE');
+assert.equal(nextInput.value, '');
 assert.equal(selected.popupDoc.plateFocused, true);
 assert.equal(nextInput.line.inserted, undefined);
 selected.popupDoc.plateFocused = false;
