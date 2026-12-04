@@ -1,4 +1,4 @@
-// Version: 1.0.0
+// Version: 1.1.0
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -10,7 +10,7 @@ const dsocketSource = fs.readFileSync(path.join(__dirname, '../!DEV-dsocket-tool
 function demandHubPage(href) {
     let url = new URL(href);
     let searchInput = null;
-    let icon = null;
+    let createButton = null;
     let nextTimer = 0;
     const timers = new Map();
     const errors = [];
@@ -38,10 +38,10 @@ function demandHubPage(href) {
         body: null,
         addEventListener() {},
         querySelector(selector) {
-            if (selector === 'input.mb-list-search-input') return searchInput;
-            if (selector === '.lucide.lucide-search') return icon;
+            if (selector === '#mb-nc-contact-name') return searchInput;
             return null;
-        }
+        },
+        getElementById(id) { return id === 'mb-create-new-conversation' ? createButton : null; }
     };
     vm.runInNewContext(dhubSource, {
         window, document, URL, URLSearchParams,
@@ -52,8 +52,7 @@ function demandHubPage(href) {
     return {
         timers, errors,
         tick() { [...timers.values()].forEach(callback => callback()); },
-        showIcon(button) { icon = { closest: () => button, click() { throw new Error('Clicked icon instead of its button'); } }; },
-        showBareIcon(handler) { icon = { closest: () => null, dispatchEvent: handler }; },
+        showCreateButton(button) { createButton = button; },
         showInput() { searchInput = new Input(); return searchInput; },
         currentUrl: () => url
     };
@@ -63,7 +62,7 @@ const phone = '(613) 710-2369';
 const inbox = demandHubPage(`https://app.demandhub.co/inbox?keep=1&dhsearch=${encodeURIComponent(phone)}#thread`);
 let clicks = 0;
 inbox.tick();
-inbox.showIcon({ click() { clicks++; } });
+inbox.showCreateButton({ click() { clicks++; } });
 inbox.tick();
 inbox.tick();
 assert.equal(clicks, 1, 'Search control was clicked more than once');
@@ -80,11 +79,6 @@ const alreadyOpen = demandHubPage(`https://app.demandhub.co/inbox?dhsearch=${enc
 const openInput = alreadyOpen.showInput();
 alreadyOpen.tick();
 assert.equal(openInput.value, phone, 'An already-open search was not filled');
-const bareIcon = demandHubPage('https://app.demandhub.co/inbox?dhsearch=123');
-let iconClicked = false;
-bareIcon.showBareIcon(event => { iconClicked = event.type === 'click' && event.bubbles; });
-bareIcon.tick();
-assert.equal(iconClicked, true, 'An icon without a button ancestor was not clicked');
 assert.equal(demandHubPage('https://app.demandhub.co/inbox').timers.size, 0, 'Ordinary inbox opened an automatic search');
 assert.equal(demandHubPage('https://app.demandhub.co/other?dhsearch=123').timers.size, 0, 'Search started outside the inbox');
 const missing = demandHubPage('https://app.demandhub.co/inbox?dhsearch=123');

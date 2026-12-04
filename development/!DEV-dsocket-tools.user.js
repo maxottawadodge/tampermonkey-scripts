@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV dsocket tools
 // @namespace    http://tampermonkey.net/
-// @version      4.20
+// @version      4.21
 // @updateURL   https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @downloadURL https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-dsocket-tools.user.js
 // @description  Auto-populate DealerSocket searches and add copy/contact tools
@@ -95,6 +95,7 @@
     let pendingSearchTerm = getSearchTerm();
     let parentOrigin = null;
     let timer = null;
+    let searchStabilization = null;
     const messageType = 'dealerSocketAutoSearch';
     const observedDocuments = new WeakSet();
     const observedFrames = new WeakSet();
@@ -1022,6 +1023,14 @@
 
     function finishSearch(term) {
         if (completedSearchTerm === term) return;
+        if (searchStabilization) {
+            for (const doc of searchStabilization.documents) {
+                for (const type of ['pointerdown', 'keydown', 'input']) {
+                    doc.removeEventListener(type, stopForUserActivity, true);
+                }
+            }
+            searchStabilization = null;
+        }
         completedSearchTerm = term;
         pendingSearchTerm = null;
         sessionStorage.setItem(storageKey, JSON.stringify({
@@ -1040,6 +1049,14 @@
         }
     }
 
+    function stopForUserActivity(event) {
+        if (event.isTrusted && pendingSearchTerm) finishSearch(pendingSearchTerm);
+    }
+
+    function searchRoute(inputWindow) {
+        return inputWindow.location.pathname + inputWindow.location.hash.split('?')[0];
+    }
+
     function findSearchInput() {
         const documents = [];
         const frameOrigins = [];
@@ -1049,7 +1066,7 @@
         while (currentWindow && !seenWindows.has(currentWindow)) {
             seenWindows.add(currentWindow);
             try {
-                documents.push(currentWindow.document);
+                if (currentWindow.document) documents.push(currentWindow.document);
                 if (currentWindow === currentWindow.parent) break;
                 currentWindow = currentWindow.parent;
             } catch (error) {
@@ -1065,9 +1082,10 @@
             if (!root || seenRoots.has(root)) continue;
             seenRoots.add(root);
 
-            const input = root.querySelector('#searchTermAll');
-            if (input && input.tagName === 'INPUT' && !input.disabled) {
-                return { input, frameOrigins };
+            const input = [...root.querySelectorAll('#searchTermAll')].find(element =>
+                element.tagName === 'INPUT' && !element.disabled && element.getClientRects().length);
+            if (input) {
+                return { input, frameOrigins, documents };
             }
 
             for (const element of root.querySelectorAll('*')) {
@@ -1091,7 +1109,7 @@
                 }
             }
         }
-        return { input: null, frameOrigins };
+        return { input: null, frameOrigins, documents };
     }
 
     function tryPopulate() {
@@ -1099,10 +1117,11 @@
         if (!searchTerm) return false;
         pendingSearchTerm = searchTerm;
 
-        const { input } = findSearchInput();
+        const { input, documents } = findSearchInput();
         if (!input) return false;
         const inputWindow = input.ownerDocument.defaultView;
         if (!inputWindow) return false;
+        if (searchStabilization && input.ownerDocument !== searchStabilization.document) return false;
 
         if (input.value !== searchTerm) {
             input.focus();
@@ -1118,8 +1137,21 @@
             input.blur();
         }
 
-        console.info('DealerSocket auto search: field ready');
-        finishSearch(searchTerm);
+        if (!searchStabilization) {
+            searchStabilization = {
+                document: input.ownerDocument,
+                documents: [...new Set([...documents, input.ownerDocument])],
+                window: inputWindow,
+                route: searchRoute(inputWindow),
+                deadline: Date.now() + 3000
+            };
+            for (const doc of searchStabilization.documents) {
+                for (const type of ['pointerdown', 'keydown', 'input']) {
+                    doc.addEventListener(type, stopForUserActivity, true);
+                }
+            }
+            console.info('DealerSocket auto search: field ready');
+        }
         return true;
     }
 
@@ -1128,6 +1160,29 @@
         let attempts = 0;
         timer = setInterval(() => {
             attempts++;
+            if (searchStabilization) {
+                let currentRoute;
+                try {
+                    currentRoute = searchRoute(searchStabilization.window);
+                } catch (error) {
+                    console.warn('DealerSocket auto search: search frame became inaccessible.');
+                    finishSearch(pendingSearchTerm);
+                    return;
+                }
+                if (currentRoute !== searchStabilization.route) {
+                    finishSearch(pendingSearchTerm);
+                    return;
+                }
+                if (Date.now() >= searchStabilization.deadline) {
+                    const { input } = findSearchInput();
+                    if (!input || input.ownerDocument !== searchStabilization.document ||
+                        input.value !== pendingSearchTerm) {
+                        console.warn('DealerSocket auto search: the field did not retain the search term.');
+                    }
+                    finishSearch(pendingSearchTerm);
+                    return;
+                }
+            }
             const saved = getSavedSearch();
             if (saved?.completed && saved.term === pendingSearchTerm) {
                 finishSearch(saved.term);
@@ -1139,7 +1194,7 @@
             }
 
             const inputFound = tryPopulate();
-            if (attempts >= 120 && timer !== null) {
+            if (attempts >= 120 && timer !== null && !searchStabilization) {
                 clearInterval(timer);
                 timer = null;
                 if (!inputFound && pendingSearchTerm) {
