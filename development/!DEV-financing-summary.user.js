@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Vehicle Purchase Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.11
+// @version      1.12
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from DLS cash or financing worksheets
@@ -217,30 +217,35 @@
                 focusNextEmpty(event.target);
                 return;
             }
+            if (event.key !== 'Enter') return;
             const input = inputForEvent(event);
-            if (!input || event.key !== 'Enter') return;
+            if (!input) {
+                if (event.target?.matches?.('.sheet [contenteditable="true"]')) {
+                    event.preventDefault();
+                    focusNextEmpty(event.target);
+                }
+                return;
+            }
             const candidate = completion(input);
             if (candidate) {
                 input.value = candidate;
                 input.setSelectionRange(candidate.length, candidate.length);
                 update(input);
-                event.preventDefault();
-                if (!isIncluded(input)) {
-                    focusNextEmpty(input);
-                    return;
-                }
             }
-            if (isIncluded(input) && input.value.trim().toUpperCase() === 'NOTHING ELSE') {
+            if (!isIncluded(input)) {
                 event.preventDefault();
                 focusNextEmpty(input);
                 return;
             }
-            if (isIncluded(input)) {
+            if (input.value.trim().toUpperCase() === 'NOTHING ELSE') {
                 event.preventDefault();
-                const line = input.closest('.line');
-                line.insertAdjacentHTML('afterend', `<div class="line">${suggestField('', 'includedNext', 'Included in Deal', 500)}</div>`);
-                line.nextElementSibling.querySelector('input').focus();
+                focusNextEmpty(input);
+                return;
             }
+            event.preventDefault();
+            const line = input.closest('.line');
+            line.insertAdjacentHTML('afterend', `<div class="line">${suggestField('', 'includedNext', 'Included in Deal', 500)}</div>`);
+            line.nextElementSibling.querySelector('input').focus();
         });
         doc.addEventListener('click', event => {
             const checkbox = event.target?.matches?.('.cb[role="checkbox"]') ? event.target : null;

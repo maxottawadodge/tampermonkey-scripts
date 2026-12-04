@@ -1,4 +1,4 @@
-// Version: 1.10
+// Version: 1.11
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -181,7 +181,7 @@ assert.equal(managerInput.suggestion.hidden, true);
 const unmatchedManager = suggestionInput('manager', 'Z');
 dispatch(selected, 'input', unmatchedManager);
 assert.equal(unmatchedManager.rest.textContent, '');
-assert.equal(dispatch(selected, 'keydown', unmatchedManager, 'Enter'), false);
+assert.equal(dispatch(selected, 'keydown', unmatchedManager, 'Enter'), true);
 assert.equal(unmatchedManager.value, 'Z');
 const fiInput = suggestionInput('fi', 'a');
 dispatch(selected, 'input', fiInput);
@@ -281,7 +281,8 @@ function navField({ value = '', checkbox = false, leaseOnly = false, choiceOther
     return {
         value, textContent: value,
         hasAttribute: name => name === 'data-skip-tab' ? skipTab : name === 'data-lease-only' ? leaseOnly : name === 'data-choice-other' && choiceOther,
-        matches: selector => selector === '.cb' ? checkbox : selector === 'input',
+        matches: selector => selector === '.cb' ? checkbox :
+            selector === 'input' || (selector === '.sheet [contenteditable="true"]' && !checkbox),
         closest: selector => selector === '[data-skip-on-cash]' ? (skipOnCash ? {} : null) : groupElement,
         focus() { focused = this; }
     };
@@ -297,6 +298,8 @@ generate({ initialNavigation: [filled, language, blank] });
 assert.equal(focused, blank);
 selected.popupDoc.navigation = [origin, filled, language, choice, other, leaseKm, blank];
 assert.equal(dispatch(selected, 'keydown', origin, 'Tab'), true);
+assert.equal(focused, blank);
+assert.equal(dispatch(selected, 'keydown', origin, 'Enter'), true);
 assert.equal(focused, blank);
 selected.popupDoc.leaseSelected = true;
 dispatch(selected, 'keydown', origin, 'Tab');
@@ -339,6 +342,10 @@ for (const [type, value] of [['manager', 'j'], ['fi', 'a'], ['province', 'alb']]
     assert.equal(dispatch(selected, 'keydown', input, 'Enter'), true);
     assert.equal(focused, blank);
 }
+selected.popupDoc.navigation = [unmatchedManager, filled, blank];
+focused = null;
+assert.equal(dispatch(selected, 'keydown', unmatchedManager, 'Enter'), true);
+assert.equal(focused, blank);
 
 let leaseOn = false;
 const financeGroup = {
