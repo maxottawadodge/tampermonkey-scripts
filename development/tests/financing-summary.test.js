@@ -1,0 +1,90 @@
+// Version: 1.0
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '../!DEV-financing-summary.user.js'), 'utf8');
+
+function generate({ option = 2, frequency = '24', trade = true } = {}) {
+    let html = '';
+    let alert = '';
+    let click;
+    const cell = (text, next = '', nextRow = '') => ({
+        textContent: text,
+        nextElementSibling: { textContent: next },
+        querySelector: () => null,
+        closest: () => ({
+            previousElementSibling: { cells: [{ textContent: '2022 Example Model' }] },
+            nextElementSibling: { cells: [{ textContent: nextRow }] }
+        })
+    });
+    const cells = [
+        cell('Sales Rep:', '', 'Alex Smith'),
+        cell('Business Manager:', '', 'Taylor'),
+        cell('Stock #', 'A123-NEW'),
+        cell('Current KM:', '88551')
+    ];
+    const controls = {
+        optShow1: { checked: option === 1 },
+        optShow2: { checked: option === 2 },
+        optShow3: { checked: option === 3 },
+        cmbTerm1: { value: '60' },
+        cmbPmtsYear1: { value: '26' },
+        txtPay1: { value: '445.52' },
+        cmbTerm2: { value: '72' },
+        cmbPmtsYear2: { value: frequency },
+        txtPay2: { value: '393.20' },
+        cmbTerm3: { value: '84' },
+        cmbPmtsYear3: { value: '12' },
+        txtPay3: { value: '900.10' },
+        tdMultipleDeposit: { textContent: '$1,000.00' }
+    };
+    const customer = { childNodes: [{ nodeType: 3, textContent: 'Doe, Jane (613) 555-1234 (Jane)' }] };
+    const tradeLink = { closest: () => ({ nextElementSibling: { cells: [{ textContent: trade ? '2017 Example Trade' : '' }] } }) };
+    const button = {
+        style: {},
+        addEventListener: (event, handler) => { if (event === 'click') click = handler; }
+    };
+    const document = {
+        getElementById: id => controls[id] || null,
+        querySelectorAll: selector => selector === 'td' ? cells : [],
+        querySelector: selector => ({
+            'a[href*="customers_view.asp?ID="]': customer,
+            'a[href*="TradeInformation.asp"]': tradeLink,
+            '[data-bind="textCurrency: trade.tradeAllowance"]': { textContent: '$2,000.00' }
+        })[selector] || null,
+        createElement: () => button,
+        body: { appendChild() {} }
+    };
+    const window = {
+        open: () => ({ document: { open() {}, write: value => { html = value; }, close() {} } })
+    };
+    vm.runInNewContext(source, {
+        document, window, Node: { TEXT_NODE: 3 },
+        alert: message => { alert = message; }
+    });
+    click();
+    return { html, alert };
+}
+
+const selected = generate();
+for (const value of ['Jane Doe', 'Alex Smith', 'Taylor', 'A123', '2022 EXAMPLE MODEL',
+    '88551', '72', '$393.20', '2017 EXAMPLE TRADE', '$2,000.00']) {
+    assert.ok(selected.html.includes(value), `Missing ${value}`);
+}
+assert.ok(!selected.html.includes('555-1234'));
+assert.match(selected.html, /class="cb on"[^>]*><\/span>semi-monthly/);
+assert.match(selected.html, /class="cb on"[^>]*><\/span>\$1,000/);
+const first = generate({ option: 1 });
+assert.ok(first.html.includes('$445.52'));
+assert.match(first.html, /class="cb on"[^>]*><\/span>bi-weekly/);
+const third = generate({ option: 3 });
+assert.ok(third.html.includes('$900.10'));
+assert.match(third.html, /class="cb on"[^>]*><\/span>monthly/);
+assert.doesNotMatch(generate({ trade: false }).html, /2017 EXAMPLE TRADE|\$2,000\.00/);
+const noOption = generate({ option: 0 });
+assert.equal(noOption.html, '');
+assert.match(noOption.alert, /Select exactly one finance option/);
+
+console.log('Financing summary tests passed');

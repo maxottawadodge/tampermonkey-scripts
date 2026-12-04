@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Financing Worksheet Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.0
+// @version      1.1
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from the DLS financing worksheet
@@ -18,58 +18,29 @@
 
     const clean = text => (text || '').replace(/\s+/g, ' ').replace(/[:*]+\s*$/, '').trim();
 
-    // Finds the visible label for a form control: <label for>, wrapping label, or nearby cell text.
-    function labelFor(control) {
-        if (control.id) {
-            const label = document.querySelector(`label[for="${CSS.escape(control.id)}"]`);
-            if (label) return clean(label.textContent);
-        }
-        const wrapping = control.closest('label');
-        if (wrapping) return clean(wrapping.textContent);
-
-        const cell = control.closest('td, th');
-        if (cell) {
-            const own = clean([...cell.childNodes]
-                .filter(node => node.nodeType === Node.TEXT_NODE)
-                .map(node => node.textContent).join(' '));
-            if (own) return own;
-            let previous = cell.previousElementSibling;
-            while (previous) {
-                const text = clean(previous.textContent);
-                if (text && !previous.querySelector('input, select, textarea')) return text;
-                previous = previous.previousElementSibling;
-            }
-        }
-        return clean(control.getAttribute('aria-label') || control.title || control.name || control.id);
+    function cellWithLabel(label) {
+        return [...document.querySelectorAll('td')].find(cell =>
+            !cell.querySelector('table') && clean(cell.textContent) === label);
     }
 
-    function controlValue(control) {
-        if (control.tagName === 'SELECT') {
-            return clean(control.selectedOptions[0]?.textContent);
-        }
-        if (control.type === 'checkbox' || control.type === 'radio') {
-            return control.checked ? clean(control.value) || 'Yes' : '';
-        }
-        return clean(control.value);
+    function nextRowText(label) {
+        const row = cellWithLabel(label)?.closest('tr')?.nextElementSibling;
+        return clean(row?.cells[0]?.textContent);
     }
 
-    function collectFields() {
-        const fields = [];
-        document.querySelectorAll('input, select, textarea').forEach(control => {
-            if (['hidden', 'button', 'submit', 'image', 'reset'].includes(control.type)) return;
-            const value = controlValue(control);
-            if (!value) return;
-            fields.push({ label: labelFor(control), name: control.name || control.id || '', value });
-        });
-        return fields;
+    function valueAfterLabel(label) {
+        return clean(cellWithLabel(label)?.nextElementSibling?.textContent);
     }
 
-    // Returns the first non-empty value whose label or field name matches the pattern.
-    function pick(fields, pattern, exclude) {
-        const match = fields.find(field =>
-            (pattern.test(field.label) || pattern.test(field.name)) &&
-            !(exclude && (exclude.test(field.label) || exclude.test(field.name))));
-        return match ? match.value : '';
+    function customerName() {
+        const link = document.querySelector('a[href*="customers_view.asp?ID="]');
+        if (!link) return '';
+        const text = clean([...link.childNodes]
+            .filter(node => node.nodeType === Node.TEXT_NODE)
+            .map(node => node.textContent).join(' '));
+        const name = clean(text.replace(/\s*\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}.*$/, ''));
+        const parts = name.split(',').map(clean);
+        return parts.length === 2 ? `${parts[1]} ${parts[0]}` : name;
     }
 
     function money(value) {
@@ -78,42 +49,38 @@
         return '$' + number.toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
-    function buildData(fields) {
-        const frequencyText = pick(fields, /frequen|pay\s*period|payment\s*type/i).toLowerCase();
-        const termText = pick(fields, /^term\b|term\s*\(?(months)?\)?$|months/i);
-        const year = pick(fields, /^(veh(icle)?\s*)?year$/i);
-        const make = pick(fields, /^(veh(icle)?\s*)?make$/i);
-        const model = pick(fields, /^(veh(icle)?\s*)?model$/i);
-        const vehicle = pick(fields, /^vehicle$|description/i, /trade/i) || [year, make, model].filter(Boolean).join(' ');
-        const dealType = pick(fields, /deal\s*type|sale\s*type|finance\s*type|purchase\s*type/i).toLowerCase();
-
+    function buildData() {
+        const selected = [1, 2, 3].filter(index => document.getElementById(`optShow${index}`)?.checked);
+        const option = selected.length === 1 ? selected[0] : null;
+        const optionValue = prefix => option ? clean(document.getElementById(`${prefix}${option}`)?.value) : '';
+        const stockCell = cellWithLabel('Stock #');
+        const vehicle = clean(stockCell?.closest('tr')?.previousElementSibling?.cells[0]?.textContent);
+        const tradeLink = document.querySelector('a[href*="TradeInformation.asp"]');
+        const trade = clean(tradeLink?.closest('tr')?.nextElementSibling?.cells[0]?.textContent);
+        const frequencies = { '12': 'monthly', '24': 'semimonthly', '26': 'biweekly', '52': 'weekly' };
         return {
             date: new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }).toUpperCase(),
-            salesperson: pick(fields, /sales\s*(person|rep|man)/i),
-            manager: pick(fields, /desk|manager/i),
-            customer: pick(fields, /customer\s*name|buyer\s*name|^customer$|^name$|buyer/i),
-            email: pick(fields, /e-?mail/i),
-            fi: pick(fields, /f\s*&\s*i|finance\s*(manager|mgr)/i),
-            customerNumber: pick(fields, /customer\s*(#|no|num)|cust\s*(#|no|num)|buyer\s*(#|no)/i),
-            stock: pick(fields, /stock/i, /trade/i).replace(/-NEW$/i, ''),
-            language: pick(fields, /language/i),
+            salesperson: nextRowText('Sales Rep'),
+            manager: '',
+            customer: customerName(),
+            email: '',
+            fi: nextRowText('Business Manager'),
+            customerNumber: '',
+            stock: clean(stockCell?.nextElementSibling?.textContent).replace(/-NEW$/i, ''),
+            language: '',
             vehicle: vehicle.toUpperCase(),
-            mileage: pick(fields, /^(odometer|mileage|kms?|kilomet)/i, /trade|allowed/i),
-            lease: /lease/.test(dealType),
-            term: termText.replace(/\D/g, '') ? termText.replace(/[^\d]/g, '') : '',
-            kmAllowed: pick(fields, /km\s*allowed|allowed|annual\s*(km|mile)/i),
-            payment: money(pick(fields, /^(total\s*)?payment|payment\s*amount|pmt/i, /frequen|type|trade|down/i)),
-            frequency: /week/.test(frequencyText) && /bi/.test(frequencyText) ? 'biweekly'
-                : /month/.test(frequencyText) ? 'monthly'
-                    : /week/.test(frequencyText) ? 'weekly' : '',
-            tradeVehicle: pick(fields, /trade.*(vehicle|desc|year|make)/i).toUpperCase() || 'N/A',
-            tradeMileage: pick(fields, /trade.*(mile|odo|km)/i) || 'N/A',
-            tradeValue: (() => {
-                const value = pick(fields, /trade.*(value|allow|acv)/i);
-                return value ? money(value) : 'N/A';
-            })(),
-            lien: pick(fields, /lien|bank|payout/i) || 'N/A',
-            deposit: pick(fields, /deposit|down\s*payment/i)
+            mileage: valueAfterLabel('Current KM'),
+            lease: false,
+            term: optionValue('cmbTerm'),
+            kmAllowed: '',
+            payment: money(optionValue('txtPay')),
+            frequency: frequencies[optionValue('cmbPmtsYear')] || '',
+            tradeVehicle: trade.toUpperCase(),
+            tradeMileage: '',
+            tradeValue: trade ? clean(document.querySelector('[data-bind="textCurrency: trade.tradeAllowance"]')?.textContent) : '',
+            lien: '',
+            deposit: clean(document.getElementById('tdMultipleDeposit')?.textContent),
+            optionSelected: option !== null
         };
     }
 
@@ -163,7 +130,7 @@ h1 { font-size: 24px; text-decoration: underline; margin: 30px 0 34px; }
 <div class="row"><span>F&amp;I:${field(data.fi, 90)}</span><span>Customer #:${field(data.customerNumber, 90)}</span><span>Stock #:${field(data.stock, 100)}</span><span>Language:${field(data.language, 110)}</span></div>
 <div class="row"><span>Vehicle (year/make/model):${field(data.vehicle, 330)}</span><span>Mileage:${field(data.mileage, 110)}</span></div>
 <div class="row"><span>Term:${box(!data.lease && !!data.term, 'Purchase')}${box(data.lease, 'Lease')}${field(data.term, 50)} months</span><span>or ${box(false, 'Cash')}</span><span>Km Allowed:${field(data.kmAllowed, 110)}</span></div>
-<div class="row"><span>Payment:${field(data.payment, 140)}</span><span>${box(data.frequency === 'weekly', 'weekly')}${box(data.frequency === 'biweekly', 'bi-weekly')}${box(data.frequency === 'monthly', 'monthly')} (Incl. Taxes)</span><span>Due on Delivery:${field('', 110)}</span></div>
+<div class="row"><span>Payment:${field(data.payment, 140)}</span><span>${box(data.frequency === 'weekly', 'weekly')}${box(data.frequency === 'biweekly', 'bi-weekly')}${box(data.frequency === 'semimonthly', 'semi-monthly')}${box(data.frequency === 'monthly', 'monthly')} (Incl. Taxes)</span><span>Due on Delivery:${field('', 110)}</span></div>
 <div class="row"><span>Trade (year/make/model):${field(data.tradeVehicle, 270)}</span><span>Mileage:${field(data.tradeMileage, 160)}</span></div>
 <div class="row"><span>Trade Value Accepted:${field(data.tradeValue, 190)}</span><span>Lien/Bank:${field(data.lien, 160)}</span></div>
 <p>The Customer acknowledges that lien payouts are subject to verification, and the customer will be responsible for any differences in those payouts. ${field('X', 140)}</p>
@@ -179,10 +146,11 @@ ${included}
     }
 
     function generate() {
-        const fields = collectFields();
-        const data = buildData(fields);
-        console.log('[Financing Summary] fields found:', fields);
-        console.log('[Financing Summary] mapped data:', data);
+        const data = buildData();
+        if (!data.optionSelected) {
+            alert('Select exactly one finance option under "Show on Payment Summary" before generating the summary.');
+            return;
+        }
         const popup = window.open('', '_blank');
         if (!popup) {
             alert('Allow pop-ups for this site to open the summary.');
