@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Financing Worksheet Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.5
+// @version      1.6
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from the DLS financing worksheet
@@ -119,11 +119,15 @@
         `<span class="suggest-field" style="min-width:${width}px"><input class="f suggest-input" data-suggest="${type}" aria-label="${label}" autocomplete="off" value="${escapeHtml(value)}"><span class="suggest-size" aria-hidden="true"></span><span class="suggestion" aria-hidden="true" hidden><span class="suggestion-typed"></span><span class="suggestion-rest"></span><span class="suggestion-tip">ENTER</span></span></span>`;
 
     function setupSuggestions(doc) {
+        const includedSuggestions = [
+            'UNDERCOAT', 'WINTER TIRES', 'ALL SEASON TIRES', 'STEEL RIMS',
+            'RIMS', 'SOFT TOP', 'TONNEAU COVER', 'LINE-X', 'HEATED SEATS'
+        ];
         const suggestions = {
             manager: ['Josianne Chevrier', 'Mike Gervais'],
             fi: ['Joe Conte', 'Allan Garner'],
-            includedFirst: ['CLEAN, SAFETY, FULL TANK'],
-            includedNext: ['NOTHING ELSE']
+            includedFirst: ['CLEAN, SAFETY, FULL TANK', ...includedSuggestions],
+            includedNext: ['NOTHING ELSE', ...includedSuggestions]
         };
         const isIncluded = input => input.dataset.suggest.startsWith('included');
         function completion(input) {

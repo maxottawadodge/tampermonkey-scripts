@@ -1,4 +1,4 @@
-// Version: 1.4
+// Version: 1.5
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -176,6 +176,19 @@ const customLine = suggestionInput('includedFirst', 'CUSTOM ACCESSORY');
 dispatch(selected, 'keydown', customLine, 'Enter');
 assert.equal(customLine.value, 'CUSTOM ACCESSORY');
 assert.match(customLine.line.inserted, /data-suggest="includedNext"/);
+for (const type of ['includedFirst', 'includedNext']) {
+    for (const [prefix, expected] of [
+        ['un', 'UNDERCOAT'], ['win', 'WINTER TIRES'], ['all', 'ALL SEASON TIRES'],
+        ['ste', 'STEEL RIMS'], ['rim', 'RIMS'], ['sof', 'SOFT TOP'],
+        ['ton', 'TONNEAU COVER'], ['lin', 'LINE-X'], ['hea', 'HEATED SEATS']
+    ]) {
+        const input = suggestionInput(type, prefix);
+        dispatch(selected, 'input', input);
+        assert.equal(input.rest.textContent, expected.slice(prefix.length));
+        assert.equal(dispatch(selected, 'keydown', input, 'Enter'), true);
+        assert.equal(input.value, expected);
+    }
+}
 const nextInput = suggestionInput('includedNext');
 dispatch(selected, 'focusin', nextInput);
 assert.equal(nextInput.rest.textContent, 'NOTHING ELSE');
