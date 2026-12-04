@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Vehicle Purchase Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.21
+// @version      1.22
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from DLS cash or financing worksheets
@@ -240,9 +240,19 @@
             if (element.hasAttribute('data-choice-other') && group?.querySelector('.cb.on')) return false;
             return !fieldValue(element);
         }
+        function addLineBeforeFixed(fixed) {
+            fixed.insertAdjacentHTML('beforebegin', newLineHtml());
+            fixed.previousElementSibling.querySelector('input').focus();
+        }
         function focusNextEmpty(current, backwards = false) {
             const fields = [...doc.querySelectorAll(navigationSelector)];
             const toolbar = current?.matches?.('.toolbar button');
+            // Shift+Tab from the Print button returns to Included in Deal with a fresh line.
+            const fixed = toolbar && backwards ? doc.querySelector('.nothing-else') : null;
+            if (fixed) {
+                addLineBeforeFixed(fixed);
+                return true;
+            }
             const start = toolbar ? (backwards ? fields.length : -1) : fields.indexOf(current);
             if (!toolbar && start < 0) return false;
             const step = backwards ? -1 : 1;
@@ -353,8 +363,7 @@
         doc.addEventListener('click', event => {
             const fixed = event.target?.matches?.('.nothing-else') ? event.target : null;
             if (fixed) {
-                fixed.insertAdjacentHTML('beforebegin', newLineHtml());
-                fixed.previousElementSibling.querySelector('input').focus();
+                addLineBeforeFixed(fixed);
                 return;
             }
             const checkbox = event.target?.matches?.('.cb[role="checkbox"]') ? event.target : null;

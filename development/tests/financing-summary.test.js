@@ -1,4 +1,4 @@
-// Version: 1.20
+// Version: 1.21
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -415,6 +415,20 @@ assert.equal(focused, leaseKm);
 dispatch(selected, 'keydown', blank, 'Tab', true);
 assert.equal(focused, leaseKm);
 const toolbar = { matches: selector => selector === '.toolbar button' };
+{
+    let added = '';
+    let focusedLine = false;
+    const fixed = {
+        insertAdjacentHTML(position, html) { added = position + html; },
+        get previousElementSibling() { return { querySelector: () => ({ focus() { focusedLine = true; } }) }; }
+    };
+    const original = selected.popupDoc.querySelector;
+    selected.popupDoc.querySelector = selector => selector === '.nothing-else' ? fixed : original(selector);
+    assert.equal(dispatch(selected, 'keydown', toolbar, 'Tab', true), true);
+    assert.match(added, /^beforebegin<div class="line">/);
+    assert.equal(focusedLine, true);
+    selected.popupDoc.querySelector = original;
+}
 dispatch(selected, 'keydown', toolbar, 'Tab');
 assert.equal(focused, origin);
 
