@@ -1,4 +1,4 @@
-// Version: 1.9
+// Version: 1.10
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -67,6 +67,7 @@ function generate({ option = 2, frequency = '24', trade = true, dms, header = 'A
         querySelectorAll: selector => selector.startsWith('.sheet ') ? popupDoc.navigation || [] : [],
         querySelector: selector => selector === '[data-lease-section]' ? popupDoc.leaseSection :
             selector === '.toolbar button' ? { matches: name => name === '.toolbar button', focus() {} } :
+            selector === '[data-group="finance"] [data-choice="Cash"].on' && popupDoc.cashSelected ? {} :
             selector === '[data-group="finance"] [data-choice="Lease"].on' && popupDoc.leaseSelected ? {} : null,
         addEventListener: (type, handler) => { listeners[type] = handler; }
     };
@@ -276,12 +277,12 @@ const group = {
             selector === '[data-choice-other]' ? { matches: name => name === 'input', value: this.other } : null;
     }
 };
-function navField({ value = '', checkbox = false, leaseOnly = false, choiceOther = false, skipTab = false, groupElement = null } = {}) {
+function navField({ value = '', checkbox = false, leaseOnly = false, choiceOther = false, skipTab = false, skipOnCash = false, groupElement = null } = {}) {
     return {
         value, textContent: value,
         hasAttribute: name => name === 'data-skip-tab' ? skipTab : name === 'data-lease-only' ? leaseOnly : name === 'data-choice-other' && choiceOther,
         matches: selector => selector === '.cb' ? checkbox : selector === 'input',
-        closest: () => groupElement,
+        closest: selector => selector === '[data-skip-on-cash]' ? (skipOnCash ? {} : null) : groupElement,
         focus() { focused = this; }
     };
 }
@@ -313,6 +314,31 @@ assert.equal(focused, leaseKm);
 const toolbar = { matches: selector => selector === '.toolbar button' };
 dispatch(selected, 'keydown', toolbar, 'Tab');
 assert.equal(focused, origin);
+
+const term = navField({ skipOnCash: true });
+const payment = navField({ skipOnCash: true });
+const frequency = navField({ checkbox: true, skipOnCash: true });
+selected.popupDoc.navigation = [origin, term, payment, frequency, blank];
+selected.popupDoc.cashSelected = true;
+dispatch(selected, 'keydown', origin, 'Tab');
+assert.equal(focused, blank);
+dispatch(selected, 'keydown', blank, 'Tab', true);
+assert.equal(focused, origin);
+selected.popupDoc.cashSelected = false;
+dispatch(selected, 'keydown', origin, 'Tab');
+assert.equal(focused, term);
+dispatch(selected, 'keydown', term, 'Tab');
+assert.equal(focused, payment);
+dispatch(selected, 'keydown', payment, 'Tab');
+assert.equal(focused, frequency);
+
+for (const [type, value] of [['manager', 'j'], ['fi', 'a'], ['province', 'alb']]) {
+    const input = suggestionInput(type, value);
+    selected.popupDoc.navigation = [input, filled, blank];
+    focused = null;
+    assert.equal(dispatch(selected, 'keydown', input, 'Enter'), true);
+    assert.equal(focused, blank);
+}
 
 let leaseOn = false;
 const financeGroup = {
