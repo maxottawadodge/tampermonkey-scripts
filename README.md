@@ -8,7 +8,7 @@ This repository contains production and development Tampermonkey userscripts.
 - <a href="https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/dhub-tools.user.js" target="_blank" rel="noopener noreferrer">DemandHub tools (v1.23)</a>
 - <a href="https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/dsocket-tools.user.js" target="_blank" rel="noopener noreferrer">DealerSocket tools (v4.20)</a>
 - <a href="https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/global-phone-links.user.js" target="_blank" rel="noopener noreferrer">Global phone links (v1.18)</a>
-- <a href="https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/financing-summary.user.js" target="_blank" rel="noopener noreferrer">Vehicle Purchase Summary (v1.13)</a>
+- <a href="https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/financing-summary.user.js" target="_blank" rel="noopener noreferrer">Vehicle Purchase Summary (v1.14)</a>
 
 ## Development
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Vehicle Purchase Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.13
+// @version      1.14
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/production/financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from DLS cash or financing worksheets
@@ -53,7 +53,7 @@
 
     function deskingManager() {
         for (const cell of document.querySelectorAll('td.link_yellow')) {
-            const match = clean(cell.textContent).match(/^(.+?)\s+-\s+Sales Manager$/i);
+            const match = clean(cell.textContent).match(/^(.+?)\s+-\s+(?!Business\b)[\w ]*Manager$/i);
             if (match) return clean(match[1]);
         }
         return '';
@@ -121,15 +121,17 @@
     const box = (checked, label) =>
         `<span class="cb${checked ? ' on' : ''}" tabindex="0" role="checkbox" aria-label="${label}" aria-checked="${checked}" data-choice="${label}"></span>${label}`;
     const suggestField = (value, type, label, width, attributes = '') =>
-        `<span class="suggest-field" style="min-width:${width}px"><input class="f suggest-input" data-suggest="${type}" aria-label="${label}" autocomplete="off" value="${escapeHtml(value)}"${attributes}><span class="suggest-size" aria-hidden="true"></span><span class="suggestion" aria-hidden="true" hidden><span class="suggestion-typed"></span><span class="suggestion-rest"></span><span class="suggestion-tip">ENTER</span></span></span>`;
+        `<span class="suggest-field" style="min-width:${width}px"><input class="f suggest-input" data-suggest="${type}" aria-label="${label}" autocomplete="off" value="${escapeHtml(value)}"${attributes}><span class="suggest-size" aria-hidden="true"></span><span class="suggestion" aria-hidden="true" hidden><span class="suggestion-typed"></span><span class="suggestion-rest"></span><span class="suggestion-tip">ENTER</span></span><span class="suggestion-list" aria-hidden="true" hidden></span></span>`;
 
     function setupSuggestions(doc) {
         const includedSuggestions = [
             'UNDERCOAT', 'WINTER TIRES', 'ALL SEASON TIRES', 'STEEL RIMS',
-            'RIMS', 'SOFT TOP', 'TONNEAU COVER', 'LINE-X', 'HEATED SEATS'
+            'RIMS', 'SOFT TOP', 'SIDE STEPS', 'TONNEAU COVER', 'TONNEAU COVER (ROLL-UP)',
+            'TONNEAU COVER (SOFT TRI-FOLD)', 'TONNEAU COVER (HARD TRI-FOLD)',
+            'TONNEAU COVER (RETRACTABLE)', 'LINE-X', 'HEATED SEATS'
         ];
         const suggestions = {
-            manager: ['Josianne Chevrier', 'Mike Gervais'],
+            manager: ['Josianne Chevrier', 'Michael Gervais'],
             fi: ['Joe Conte', 'Allan Garner'],
             province: [
                 'Alberta', 'British Columbia', 'Manitoba', 'New Brunswick',
@@ -140,21 +142,35 @@
             includedNext: ['NOTHING ELSE', ...includedSuggestions]
         };
         const isIncluded = input => input.dataset.suggest.startsWith('included');
-        function completion(input) {
+        function candidates(input) {
             const value = input.value;
-            if (doc.activeElement !== input || (!isIncluded(input) && !value)) return '';
-            if (doc.activeElement === input &&
-                (input.selectionStart !== value.length || input.selectionEnd !== value.length)) return '';
-            return suggestions[input.dataset.suggest].find(candidate =>
-                candidate.length > value.length && candidate.toLowerCase().startsWith(value.toLowerCase())) || '';
+            if (doc.activeElement !== input || (!isIncluded(input) && !value)) return [];
+            if (input.selectionStart !== value.length || input.selectionEnd !== value.length) return [];
+            return suggestions[input.dataset.suggest].filter(candidate =>
+                candidate.length > value.length && candidate.toLowerCase().startsWith(value.toLowerCase()));
+        }
+        function completion(input) {
+            const matches = candidates(input);
+            return matches[Number(input.dataset.pick) || 0] || matches[0] || '';
         }
         function update(input) {
             const wrapper = input.closest('.suggest-field');
-            const candidate = completion(input);
+            const matches = candidates(input);
+            const candidate = matches[Number(input.dataset.pick) || 0] || matches[0] || '';
             wrapper.querySelector('.suggest-size').textContent = candidate || input.value || ' ';
             wrapper.querySelector('.suggestion-typed').textContent = input.value;
             wrapper.querySelector('.suggestion-rest').textContent = candidate.slice(input.value.length);
             wrapper.querySelector('.suggestion').hidden = !candidate;
+            const list = wrapper.querySelector('.suggestion-list');
+            if (list) {
+                const others = matches.filter(match => match !== candidate);
+                list.innerHTML = others.map(match =>
+                    `<span class="suggestion-item" data-value="${escapeHtml(match)}">${escapeHtml(match)}</span>`).join('');
+                list.hidden = !others.length;
+            }
+        }
+        function resetPick(input) {
+            if (input.dataset.pick) input.dataset.pick = '0';
         }
         const navigationSelector = '.sheet [contenteditable="true"], .sheet input[data-suggest], .sheet .cb[role="checkbox"]';
         const fieldValue = element => clean(element?.matches?.('input') ? element.value : element?.textContent);
@@ -236,6 +252,7 @@
         for (const eventName of ['input', 'focusin', 'click', 'keyup']) {
             doc.addEventListener(eventName, event => {
                 const input = inputForEvent(event);
+                if (input && eventName === 'input') resetPick(input);
                 if (input) update(input);
                 if (eventName === 'input') refreshVisited(event.target);
             });
@@ -245,10 +262,34 @@
             if (input) {
                 const wrapper = input.closest('.suggest-field');
                 wrapper.querySelector('.suggestion').hidden = true;
+                const list = wrapper.querySelector('.suggestion-list');
+                if (list) list.hidden = true;
+                resetPick(input);
                 wrapper.querySelector('.suggest-size').textContent = input.value || ' ';
             }
         });
+        function commit(input) {
+            if (!isIncluded(input) || input.value.trim().toUpperCase() === 'NOTHING ELSE') {
+                moveNext(input);
+                return;
+            }
+            const line = input.closest('.line');
+            line.insertAdjacentHTML('afterend', `<div class="line">${suggestField('', 'includedNext', 'Included in Deal', 500)}</div>`);
+            line.nextElementSibling.querySelector('input').focus();
+            markPassed(input);
+        }
         doc.addEventListener('keydown', event => {
+            if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && inputForEvent(event)) {
+                const input = inputForEvent(event);
+                const count = candidates(input).length;
+                if (count > 1) {
+                    const step = event.key === 'ArrowDown' ? 1 : -1;
+                    input.dataset.pick = String(((Number(input.dataset.pick) || 0) + step + count) % count);
+                    event.preventDefault();
+                    update(input);
+                }
+                return;
+            }
             if (event.key === 'Tab' && moveNext(event.target, event.shiftKey)) {
                 event.preventDefault();
                 return;
@@ -275,21 +316,18 @@
                 input.setSelectionRange(candidate.length, candidate.length);
                 update(input);
             }
-            if (!isIncluded(input)) {
-                event.preventDefault();
-                moveNext(input);
-                return;
-            }
-            if (input.value.trim().toUpperCase() === 'NOTHING ELSE') {
-                event.preventDefault();
-                moveNext(input);
-                return;
-            }
             event.preventDefault();
-            const line = input.closest('.line');
-            line.insertAdjacentHTML('afterend', `<div class="line">${suggestField('', 'includedNext', 'Included in Deal', 500)}</div>`);
-            line.nextElementSibling.querySelector('input').focus();
-            markPassed(input);
+            commit(input);
+        });
+        doc.addEventListener('mousedown', event => {
+            const item = event.target?.closest?.('.suggestion-item');
+            const input = item?.closest('.suggest-field')?.querySelector('input[data-suggest]');
+            if (!input) return;
+            event.preventDefault();
+            input.value = item.dataset.value;
+            input.setSelectionRange(input.value.length, input.value.length);
+            update(input);
+            commit(input);
         });
         doc.addEventListener('click', event => {
             const checkbox = event.target?.matches?.('.cb[role="checkbox"]') ? event.target : null;
@@ -343,6 +381,10 @@ h1 { font-size: 21px; text-decoration: underline; margin: 0; }
 .suggestion-rest { color: #999; }
 .suggestion-tip { display: none; position: absolute; right: 0; bottom: 100%; border: 1px solid #aaa; border-radius: 3px; padding: 0 3px; background: #fff; color: #555; font: 600 9px/14px system-ui, sans-serif; }
 .suggest-field:focus-within .suggestion-tip { display: block; }
+.suggestion-list { position: absolute; top: 100%; left: 0; z-index: 5; min-width: 100%; background: #fff; border: 1px solid #bbb; box-shadow: 0 2px 6px rgba(0,0,0,.2); font: 13px/19px Arial, sans-serif; text-transform: uppercase; white-space: nowrap; }
+.suggestion-list[hidden] { display: none; }
+.suggestion-item { display: block; padding: 0 6px; color: #555; cursor: pointer; }
+.suggestion-item:hover { background: #e6f0fa; }
 .line .suggest-field { display: grid; width: 100%; }
 .choice-group { display: inline-block; background: #f5f5f5; border-radius: 3px; padding: 2px 4px; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 .f:focus-visible, .cb:focus-visible { outline: 1px solid #0064bd; }
@@ -357,7 +399,7 @@ h1 { font-size: 21px; text-decoration: underline; margin: 0; }
 .collect .f { width: 100%; }
 .collect > span { flex: 1; min-width: 0; }
 p { margin: 10px 0; }
-@media print { .toolbar, .suggestion { display: none; } body { background: #fff; } .sheet { margin: 0; } .required-missing, .required-missing .f, .required-missing .cb { color: #000; border-color: #000; } }
+@media print { .toolbar, .suggestion, .suggestion-list { display: none; } body { background: #fff; } .sheet { margin: 0; } .required-missing, .required-missing .f, .required-missing .cb { color: #000; border-color: #000; } }
 </style></head><body>
 <div class="toolbar"><button onclick="window.print()">Print / Save PDF</button></div>
 <main class="sheet">
