@@ -1,4 +1,4 @@
-// Version: 1.19
+// Version: 1.20
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -241,6 +241,31 @@ dispatch(selected, 'input', lastInput);
 const lastValues = [...lastList.innerHTML.matchAll(/data-value="([^"]+)"/g)].map(match => match[1]);
 assert.ok(!lastValues.includes('NOTHING ELSE'));
 assert.match(selected.html, /<\/div>\s*<div class="line nothing-else">NOTHING ELSE<\/div>\s*<\/div>/);
+const extraLine = suggestionInput('includedNext');
+let removed = false;
+const extraRow = { remove() { removed = true; } };
+const originalClosest = suggestionInput('includedNext').closest;
+extraLine.closest = selector => selector === '.line' ? extraRow : originalClosest(selector);
+dispatch(selected, 'focusout', extraLine);
+assert.equal(removed, true);
+const firstLine = suggestionInput('includedFirst');
+firstLine.line.remove = () => { throw new Error('first line must stay'); };
+dispatch(selected, 'focusout', firstLine);
+const filledLine = suggestionInput('includedNext', 'KROWN');
+removed = false;
+filledLine.closest = selector => selector === '.line' ? extraRow : originalClosest(selector);
+dispatch(selected, 'focusout', filledLine);
+assert.equal(removed, false);
+let inserted = '';
+let focusedNew = false;
+const fixedLine = {
+    insertAdjacentHTML(position, html) { inserted = position + html; },
+    get previousElementSibling() { return { querySelector: () => ({ focus() { focusedNew = true; } }) }; }
+};
+fixedLine.matches = selector => selector === '.nothing-else';
+selected.listeners.click({ target: fixedLine });
+assert.match(inserted, /^beforebegin<div class="line">.*data-suggest="includedNext"/);
+assert.equal(focusedNew, true);
 const emptyFirst = suggestionInput('includedFirst');
 dispatch(selected, 'focusin', emptyFirst);
 dispatch(selected, 'keydown', emptyFirst, 'ArrowDown');

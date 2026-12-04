@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Vehicle Purchase Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.20
+// @version      1.21
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from DLS cash or financing worksheets
@@ -280,16 +280,22 @@
                 const list = wrapper.querySelector('.suggestion-list');
                 if (list) list.hidden = true;
                 resetPick(input);
+                // Extra lines left empty are removed; the first line always stays.
+                if (input.dataset.suggest === 'includedNext' && !input.value.trim()) {
+                    input.closest('.line')?.remove?.();
+                    return;
+                }
                 wrapper.querySelector('.suggest-size').textContent = input.value || ' ';
             }
         });
+        const newLineHtml = () => `<div class="line">${suggestField('', 'includedNext', 'Included in Deal', 500)}</div>`;
         function commit(input) {
             if (!isIncluded(input) || !input.value.trim()) {
                 moveNext(input);
                 return;
             }
             const line = input.closest('.line');
-            line.insertAdjacentHTML('afterend', `<div class="line">${suggestField('', 'includedNext', 'Included in Deal', 500)}</div>`);
+            line.insertAdjacentHTML('afterend', newLineHtml());
             line.nextElementSibling.querySelector('input').focus();
             markPassed(input);
         }
@@ -345,6 +351,12 @@
             commit(input);
         });
         doc.addEventListener('click', event => {
+            const fixed = event.target?.matches?.('.nothing-else') ? event.target : null;
+            if (fixed) {
+                fixed.insertAdjacentHTML('beforebegin', newLineHtml());
+                fixed.previousElementSibling.querySelector('input').focus();
+                return;
+            }
             const checkbox = event.target?.matches?.('.cb[role="checkbox"]') ? event.target : null;
             if (!checkbox) return;
             const checked = !checkbox.classList.contains('on');
@@ -397,6 +409,7 @@ h1 { font-size: 21px; text-decoration: underline; margin: 0; }
 .suggestion-rest { color: #999; }
 .suggestion-tip { display: none; position: absolute; right: 0; bottom: 100%; border: 1px solid #aaa; border-radius: 3px; padding: 0 3px; background: #fff; color: #555; font: 600 9px/14px system-ui, sans-serif; }
 .suggest-field:focus-within .suggestion-tip { display: block; }
+[data-required="included"] .nothing-else { cursor: pointer; }
 .nothing-else { border-bottom: 1px solid #000; padding: 0 4px; font: 13px/19px Arial, sans-serif; }
 .suggestion-list { position: absolute; top: 100%; left: 0; z-index: 5; min-width: 100%; background: #fff; border: 1px solid #bbb; box-shadow: 0 2px 6px rgba(0,0,0,.2); font: 13px/19px Arial, sans-serif; text-transform: uppercase; white-space: nowrap; }
 .suggestion-list[hidden] { display: none; }
