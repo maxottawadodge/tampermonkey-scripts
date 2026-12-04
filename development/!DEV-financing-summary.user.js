@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         !DEV Vehicle Purchase Summary
 // @namespace    http://tampermonkey.net/
-// @version      1.19
+// @version      1.20
 // @updateURL    https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @downloadURL  https://raw.githubusercontent.com/maxottawadodge/tampermonkey-scripts/main/development/!DEV-financing-summary.user.js
 // @description  Generate a printable Vehicle Purchase Agreement Summary from DLS cash or financing worksheets
@@ -81,7 +81,7 @@
         const vehicle = clean(stockCell?.closest('tr')?.previousElementSibling?.cells[0]?.textContent);
         const tradeLink = document.querySelector('a[href*="TradeInformation.asp"]');
         const trade = clean(tradeLink?.closest('tr')?.nextElementSibling?.cells[0]?.textContent);
-        const noTrade = /^no trade$/i.test(trade);
+        const noTrade = /\bno[\s-]*trade\b/i.test(trade);
         const frequencies = { '12': 'monthly', '24': 'semimonthly', '26': 'biweekly', '52': 'weekly' };
         return {
             date: new Date().toLocaleDateString('en-CA', { year: 'numeric', month: 'short', day: 'numeric' }).toUpperCase(),
